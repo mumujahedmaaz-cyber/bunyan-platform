@@ -1,0 +1,238 @@
+[
+  {
+    "migration": "0011_create_reviews_table.php",
+    "table": "reviews",
+    "model": "Review",
+    "columns": [
+      "id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY",
+      "student_id BIGINT UNSIGNED NOT NULL",
+      "application_id BIGINT UNSIGNED NOT NULL",
+      "program_run_id BIGINT UNSIGNED NULL DEFAULT NULL",
+      "review_target_key VARCHAR(64) GENERATED ALWAYS AS (IFNULL(CONCAT('run:', program_run_id), 'general_organization')) STORED NOT NULL",
+      "verified_badge_type ENUM('bootcamp_graduate', 'bootcamp_participant', 'workshop_attendee') NOT NULL",
+      "rating TINYINT UNSIGNED NOT NULL",
+      "comment TEXT NOT NULL",
+      "moderation_status ENUM('pending', 'approved', 'rejected', 'hidden') NOT NULL DEFAULT 'pending'",
+      "is_featured_on_home BOOLEAN NOT NULL DEFAULT FALSE",
+      "moderated_by BIGINT UNSIGNED NULL DEFAULT NULL",
+      "moderated_at TIMESTAMP NULL DEFAULT NULL",
+      "created_at TIMESTAMP NULL DEFAULT NULL",
+      "updated_at TIMESTAMP NULL DEFAULT NULL"
+    ],
+    "keys": [
+      "UNIQUE KEY uq_reviews_one_per_target (student_id, review_target_key)",
+      "INDEX idx_reviews_public_run (program_run_id, moderation_status, created_at)",
+      "INDEX idx_reviews_home_featured (moderation_status, is_featured_on_home, created_at)",
+      "CONSTRAINT chk_reviews_rating CHECK (rating BETWEEN 1 AND 5)",
+      "CONSTRAINT fk_reviews_student FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE RESTRICT ON UPDATE RESTRICT",
+      "CONSTRAINT fk_reviews_app_student_match FOREIGN KEY (application_id, student_id) REFERENCES applications(id, student_id) ON DELETE RESTRICT ON UPDATE RESTRICT",
+      "CONSTRAINT fk_reviews_app_run_match FOREIGN KEY (application_id, program_run_id, student_id) REFERENCES applications(id, program_run_id, student_id) ON DELETE RESTRICT ON UPDATE RESTRICT",
+      "CONSTRAINT fk_reviews_moderator FOREIGN KEY (moderated_by) REFERENCES users(id) ON DELETE RESTRICT ON UPDATE RESTRICT"
+    ]
+  },
+  {
+    "migration": "0012_create_certificates_table.php",
+    "table": "certificates",
+    "model": "Certificate",
+    "columns": [
+      "id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY",
+      "verification_code VARCHAR(64) NOT NULL",
+      "program_run_id BIGINT UNSIGNED NOT NULL",
+      "expected_program_type ENUM('bootcamp', 'workshop') GENERATED ALWAYS AS (CASE WHEN certificate_type = 'bootcamp_completion' THEN 'bootcamp' ELSE 'workshop' END) STORED NOT NULL",
+      "student_id BIGINT UNSIGNED NOT NULL",
+      "application_id BIGINT UNSIGNED NOT NULL",
+      "enrollment_id BIGINT UNSIGNED NULL DEFAULT NULL",
+      "certificate_type ENUM('bootcamp_completion', 'workshop_attendance') NOT NULL",
+      "status ENUM('active', 'revoked') NOT NULL DEFAULT 'active'",
+      "active_cert_guard TINYINT GENERATED ALWAYS AS (CASE WHEN status = 'active' THEN 1 ELSE NULL END) VIRTUAL",
+      "recipient_name_on_certificate VARCHAR(150) NOT NULL",
+      "final_project_github_url VARCHAR(500) NULL DEFAULT NULL",
+      "is_project_url_public BOOLEAN NOT NULL DEFAULT FALSE",
+      "issued_by BIGINT UNSIGNED NOT NULL",
+      "issued_at TIMESTAMP NOT NULL",
+      "revoked_by BIGINT UNSIGNED NULL DEFAULT NULL",
+      "revoked_at TIMESTAMP NULL DEFAULT NULL",
+      "revocation_reason TEXT NULL DEFAULT NULL",
+      "replaces_certificate_id BIGINT UNSIGNED NULL DEFAULT NULL",
+      "created_at TIMESTAMP NULL DEFAULT NULL",
+      "updated_at TIMESTAMP NULL DEFAULT NULL"
+    ],
+    "keys": [
+      "UNIQUE KEY uq_cert_verification_code (verification_code)",
+      "UNIQUE KEY uq_cert_one_active (student_id, program_run_id, certificate_type, active_cert_guard)",
+      "UNIQUE KEY uq_cert_identity_tuple (id, student_id, program_run_id, certificate_type)",
+      "CONSTRAINT chk_cert_enrollment_required CHECK ((certificate_type = 'bootcamp_completion' AND enrollment_id IS NOT NULL) OR (certificate_type = 'workshop_attendance' AND enrollment_id IS NULL))",
+      "CONSTRAINT chk_cert_revocation_fields CHECK ((status = 'active' AND revoked_at IS NULL AND revoked_by IS NULL) OR (status = 'revoked' AND revoked_at IS NOT NULL AND revoked_by IS NOT NULL AND revocation_reason IS NOT NULL))",
+      "CONSTRAINT fk_cert_run_type_match FOREIGN KEY (program_run_id, expected_program_type) REFERENCES program_runs(id, program_type) ON DELETE RESTRICT ON UPDATE RESTRICT",
+      "CONSTRAINT fk_cert_app_run_student FOREIGN KEY (application_id, program_run_id, student_id) REFERENCES applications(id, program_run_id, student_id) ON DELETE RESTRICT ON UPDATE RESTRICT",
+      "CONSTRAINT fk_cert_replaces_same_owner FOREIGN KEY (replaces_certificate_id, student_id, program_run_id, certificate_type) REFERENCES certificates(id, student_id, program_run_id, certificate_type) ON DELETE RESTRICT ON UPDATE RESTRICT",
+      "CONSTRAINT fk_cert_issuer FOREIGN KEY (issued_by) REFERENCES users(id) ON DELETE RESTRICT ON UPDATE RESTRICT",
+      "CONSTRAINT fk_cert_revoker FOREIGN KEY (revoked_by) REFERENCES users(id) ON DELETE RESTRICT ON UPDATE RESTRICT"
+    ]
+  },
+  {
+    "migration": "0013_create_site_metrics_table.php",
+    "table": "site_metrics",
+    "model": "SiteMetric",
+    "columns": [
+      "id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY",
+      "metric_key ENUM('page_views_total', 'total_applications_submitted', 'unique_applicants_count', 'total_accepted_seats', 'unique_beneficiaries_count', 'bootcamp_graduates_count', 'verified_workshop_attendances', 'completed_bootcamp_runs', 'completed_workshop_runs') NOT NULL",
+      "label_ar VARCHAR(150) NOT NULL",
+      "historical_base_value BIGINT UNSIGNED NOT NULL DEFAULT 0",
+      "cached_live_value BIGINT UNSIGNED NOT NULL DEFAULT 0",
+      "is_visible_on_home BOOLEAN NOT NULL DEFAULT TRUE",
+      "display_order TINYINT UNSIGNED NOT NULL DEFAULT 1",
+      "updated_by BIGINT UNSIGNED NULL DEFAULT NULL",
+      "last_recalculated_at TIMESTAMP NULL DEFAULT NULL",
+      "created_at TIMESTAMP NULL DEFAULT NULL",
+      "updated_at TIMESTAMP NULL DEFAULT NULL"
+    ],
+    "keys": [
+      "UNIQUE KEY uq_site_metrics_key (metric_key)",
+      "INDEX idx_site_metrics_home (is_visible_on_home, display_order)",
+      "CONSTRAINT fk_site_metrics_updater FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE RESTRICT ON UPDATE RESTRICT"
+    ]
+  },
+  {
+    "migration": "0014_create_inquiries_table.php",
+    "table": "inquiries",
+    "model": "Inquiry",
+    "columns": [
+      "id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY",
+      "inquiry_type ENUM('volunteer', 'mentor', 'sponsor') NOT NULL",
+      "full_name VARCHAR(150) NOT NULL",
+      "email VARCHAR(255) NOT NULL",
+      "email_normalized VARCHAR(255) GENERATED ALWAYS AS (LOWER(TRIM(email))) STORED NOT NULL",
+      "phone_or_telegram VARCHAR(100) NOT NULL",
+      "organization_name VARCHAR(150) NULL DEFAULT NULL",
+      "role_or_specialty VARCHAR(150) NULL DEFAULT NULL",
+      "weekly_availability_hours SMALLINT UNSIGNED NULL DEFAULT NULL",
+      "portfolio_or_linkedin_url VARCHAR(500) NULL DEFAULT NULL",
+      "message_or_proposal TEXT NOT NULL",
+      "extra_payload_json JSON NULL DEFAULT NULL",
+      "status ENUM('new', 'under_review', 'contacted', 'accepted_onboarded', 'declined', 'archived') NOT NULL DEFAULT 'new'",
+      "assigned_to BIGINT UNSIGNED NULL DEFAULT NULL",
+      "internal_notes TEXT NULL DEFAULT NULL",
+      "next_follow_up_at TIMESTAMP NULL DEFAULT NULL",
+      "created_at TIMESTAMP NULL DEFAULT NULL",
+      "updated_at TIMESTAMP NULL DEFAULT NULL"
+    ],
+    "keys": [
+      "INDEX idx_inquiries_type_status (inquiry_type, status, created_at)",
+      "INDEX idx_inquiries_assignee (assigned_to, status)",
+      "CONSTRAINT fk_inquiries_assignee FOREIGN KEY (assigned_to) REFERENCES users(id) ON DELETE RESTRICT ON UPDATE RESTRICT"
+    ]
+  },
+  {
+    "migration": "0015_create_automation_outbox_table.php",
+    "table": "automation_outbox",
+    "model": "AutomationOutbox",
+    "columns": [
+      "id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY",
+      "event_id CHAR(36) NOT NULL",
+      "event_type VARCHAR(100) NOT NULL",
+      "aggregate_type VARCHAR(50) NOT NULL",
+      "aggregate_id BIGINT UNSIGNED NOT NULL",
+      "payload_json JSON NOT NULL",
+      "status ENUM('pending', 'processing', 'completed', 'failed_permanent') NOT NULL DEFAULT 'pending'",
+      "available_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP",
+      "locked_at TIMESTAMP NULL DEFAULT NULL",
+      "locked_by VARCHAR(100) NULL DEFAULT NULL",
+      "lease_token CHAR(36) NULL DEFAULT NULL",
+      "lease_expires_at TIMESTAMP NULL DEFAULT NULL",
+      "processed_at TIMESTAMP NULL DEFAULT NULL",
+      "attempts SMALLINT UNSIGNED NOT NULL DEFAULT 0",
+      "max_attempts SMALLINT UNSIGNED NOT NULL DEFAULT 5",
+      "last_error TEXT NULL DEFAULT NULL",
+      "created_at TIMESTAMP NULL DEFAULT NULL",
+      "updated_at TIMESTAMP NULL DEFAULT NULL"
+    ],
+    "keys": [
+      "UNIQUE KEY uq_outbox_event_id (event_id)",
+      "INDEX idx_outbox_claim (status, available_at, lease_expires_at)"
+    ]
+  },
+  {
+    "migration": "0016_create_notification_deliveries_table.php",
+    "table": "notification_deliveries",
+    "model": "NotificationDelivery",
+    "columns": [
+      "id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY",
+      "idempotency_key VARCHAR(190) NOT NULL",
+      "outbox_event_id BIGINT UNSIGNED NULL DEFAULT NULL",
+      "student_id BIGINT UNSIGNED NULL DEFAULT NULL",
+      "application_id BIGINT UNSIGNED NULL DEFAULT NULL",
+      "draft_id BIGINT UNSIGNED NULL DEFAULT NULL",
+      "channel ENUM('email', 'telegram') NOT NULL",
+      "recipient_address VARCHAR(255) NOT NULL",
+      "message_type ENUM('email_verification', 'application_received', 'decision_accepted', 'decision_waitlisted', 'decision_rejected', 'workshop_reminder', 'post_event_survey', 'stage_result', 'certificate_issued') NOT NULL",
+      "status ENUM('queued', 'sending', 'accepted_by_provider', 'delivered', 'bounced', 'failed_retryable', 'failed_permanent', 'ambiguous_needs_review') NOT NULL DEFAULT 'queued'",
+      "provider_name VARCHAR(50) NULL DEFAULT NULL",
+      "provider_message_id VARCHAR(255) NULL DEFAULT NULL",
+      "attempts_count SMALLINT UNSIGNED NOT NULL DEFAULT 0",
+      "last_attempt_at TIMESTAMP NULL DEFAULT NULL",
+      "provider_accepted_at TIMESTAMP NULL DEFAULT NULL",
+      "delivered_at TIMESTAMP NULL DEFAULT NULL",
+      "last_error TEXT NULL DEFAULT NULL",
+      "created_at TIMESTAMP NULL DEFAULT NULL",
+      "updated_at TIMESTAMP NULL DEFAULT NULL"
+    ],
+    "keys": [
+      "UNIQUE KEY uq_notif_idempotency (idempotency_key)",
+      "INDEX idx_notif_status_channel (status, channel, created_at)",
+      "INDEX idx_notif_provider_msg (provider_name, provider_message_id)",
+      "INDEX idx_notif_app (application_id, message_type)",
+      "CONSTRAINT fk_notif_outbox FOREIGN KEY (outbox_event_id) REFERENCES automation_outbox(id) ON DELETE SET NULL ON UPDATE RESTRICT",
+      "CONSTRAINT fk_notif_student FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE RESTRICT ON UPDATE RESTRICT",
+      "CONSTRAINT fk_notif_application FOREIGN KEY (application_id) REFERENCES applications(id) ON DELETE RESTRICT ON UPDATE RESTRICT",
+      "CONSTRAINT fk_notif_draft FOREIGN KEY (draft_id) REFERENCES application_drafts(id) ON DELETE SET NULL ON UPDATE RESTRICT"
+    ]
+  },
+  {
+    "migration": "0017_create_api_idempotency_keys_table.php",
+    "table": "api_idempotency_keys",
+    "model": "ApiIdempotencyKey",
+    "columns": [
+      "id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY",
+      "idempotency_key VARCHAR(190) NOT NULL",
+      "client_identifier VARCHAR(100) NOT NULL",
+      "endpoint_path VARCHAR(255) NOT NULL",
+      "request_hash CHAR(64) NOT NULL",
+      "status ENUM('in_progress', 'completed', 'failed_retryable') NOT NULL DEFAULT 'in_progress'",
+      "response_status_code SMALLINT UNSIGNED NULL DEFAULT NULL",
+      "response_body_json JSON NULL DEFAULT NULL",
+      "locked_until TIMESTAMP NOT NULL",
+      "expires_at TIMESTAMP NOT NULL",
+      "created_at TIMESTAMP NULL DEFAULT NULL",
+      "updated_at TIMESTAMP NULL DEFAULT NULL"
+    ],
+    "keys": [
+      "UNIQUE KEY uq_api_idemp_client_key (client_identifier, idempotency_key)",
+      "INDEX idx_api_idemp_expiry (expires_at)"
+    ]
+  },
+  {
+    "migration": "0018_create_audit_logs_table.php",
+    "table": "audit_logs",
+    "model": "AuditLog",
+    "columns": [
+      "id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY",
+      "actor_type ENUM('user', 'system_automation', 'student_self') NOT NULL",
+      "actor_id BIGINT UNSIGNED NULL DEFAULT NULL",
+      "action VARCHAR(100) NOT NULL",
+      "target_type VARCHAR(50) NOT NULL",
+      "target_id BIGINT UNSIGNED NOT NULL",
+      "old_values_json JSON NULL DEFAULT NULL",
+      "new_values_json JSON NULL DEFAULT NULL",
+      "reason TEXT NULL DEFAULT NULL",
+      "ip_address VARCHAR(45) NULL DEFAULT NULL",
+      "request_id VARCHAR(64) NULL DEFAULT NULL",
+      "created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP"
+    ],
+    "keys": [
+      "INDEX idx_audit_target (target_type, target_id, created_at)",
+      "INDEX idx_audit_action_date (action, created_at)",
+      "INDEX idx_audit_actor (actor_type, actor_id, created_at)"
+    ]
+  }
+]

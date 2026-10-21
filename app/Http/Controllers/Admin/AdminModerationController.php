@@ -1,0 +1,168 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\Certificate;
+use App\Models\Inquiry;
+use App\Models\Review;
+use App\Models\User;
+use App\Services\Credentials\CertificateAndReviewService;
+use App\Services\Security\AuditLoggerService;
+use Illuminate\Contracts\View\View;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+
+class AdminModerationController extends Controller
+{
+    // ──────────────────────────────────────────────────────────────────
+    // Reviews
+    // ──────────────────────────────────────────────────────────────────
+
+    public function reviewsIndex(Request $request): View
+    {
+        $query = Review::with(['student', 'programRun.program', 'moderator']);
+
+        if ($request->filled('status')) {
+            $query->where('moderation_status', $request->query('status'));
+        }
+
+        $reviews = $query->orderByDesc('id')->paginate(20)->withQueryString();
+
+        return view('admin.moderation.reviews', compact('reviews'));
+    }
+
+    public function reviewsUpdate(
+        Request $request,
+        Review $review,
+        AuditLoggerService $auditLogger,
+    ): RedirectResponse {
+        $validated = $request->validate([
+            'moderation_status' => 'required|string|in:pending,approved,rejected,hidden',
+            'is_featured_on_home' => 'sometimes|boolean',
+        ]);
+
+        $oldValues = [
+            'moderation_status' => $review->moderation_status,
+            'is_featured_on_home' => $review->is_featured_on_home,
+        ];
+
+        $review->moderation_status = $validated['moderation_status'];
+        if ($request->has('is_featured_on_home')) {
+            $review->is_featured_on_home = $request->boolean('is_featured_on_home');
+        }
+        $review->moderated_by = (int) Auth::id();
+        $review->moderated_at = now();
+        $review->save();
+
+        $auditLogger->log(
+            actorType: 'user',
+            actorId: (int) Auth::id(),
+            action: 'review.moderated',
+            targetType: 'review',
+            targetId: $review->id,
+            oldValues: $oldValues,
+            newValues: [
+                'moderation_status' => $review->moderation_status,
+                'is_featured_on_home' => $review->is_featured_on_home,
+            ],
+        );
+
+        return back()->with('success_message', 'تم تحديث حالة التقييم بنجاح.');
+    }
+
+    // ──────────────────────────────────────────────────────────────────
+    // Certificates
+    // ──────────────────────────────────────────────────────────────────
+
+    public function certificatesIndex(): View
+    {
+        $certificates = Certificate::with(['student', 'programRun.program', 'issuer', 'revoker'])
+            ->orderByDesc('id')
+            ->paginate(25);
+
+        return view('admin.moderation.certificates', compact('certificates'));
+    }
+
+    public function certificatesRevoke(
+        Request $request,
+        Certificate $certificate,
+        CertificateAndReviewService $service,
+    ): RedirectResponse {
+        $validated = $request->validate([
+            'revocation_reason' => 'required|string|max:1000',
+        ]);
+
+        $service->revokeCertificate(
+            cert: $certificate,
+            revokedByUserId: (int) Auth::id(),
+            reason: $validated['revocation_reason'],
+        );
+
+        return back()->with('success_message', "تم سحب وإلغاء الشهادة {$certificate->verification_code} بنجاح.");
+    }
+
+    public function certificatesReissue(
+        Request $request,
+        Certificate $certificate,
+        CertificateAndReviewService $service,
+    ): RedirectResponse {
+        $validated = $request->validate([
+            'corrected_recipient_name' => 'nullable|string|max:150',
+        ]);
+
+        try {
+            $newCert = $service->reissueCertificate(
+                revokedCert: $certificate,
+                issuedByUserId: (int) Auth::id(),
+                correctedRecipientName: $validated['corrected_recipient_name'] ?? null,
+            );
+        } catch (\LogicException $e) {
+            return back()->withErrors(['reissue_error' => $e->getMessage()]);
+        }
+
+        return back()->with('success_message', "تمت إعادة إصدار الشهادة بنجاح برمز جديد: {$newCert->verification_code}");
+    }
+
+    // ──────────────────────────────────────────────────────────────────
+    // Inquiries
+    // ──────────────────────────────────────────────────────────────────
+
+    public function inquiriesIndex(Request $request): View
+    {
+        $query = Inquiry::with('assignee');
+
+        if ($request->filled('type')) {
+            $query->where('inquiry_type', $request->query('type'));
+        }
+
+        if ($request->filled('status')) {
+            $query->where('status', $request->query('status'));
+        }
+
+        $inquiries = $query->orderByDesc('id')->paginate(20)->withQueryString();
+        $assignees = User::where('is_active', true)->orderBy('name')->get();
+
+        return view('admin.moderation.inquiries', compact('inquiries', 'assignees'));
+    }
+
+    public function inquiriesUpdate(Request $request, Inquiry $inquiry): RedirectResponse
+    {
+        $validated = $request->validate([
+            'status' => 'required|string|in:new,under_review,contacted,accepted_onboarded,declined,archived',
+            'assigned_to' => 'nullable|exists:users,id',
+            'internal_notes' => 'nullable|string',
+        ]);
+
+        $inquiry->update([
+            'status' => $validated['status'],
+            'assigned_to' => ! empty($validated['assigned_to']) ? (int) $validated['assigned_to'] : null,
+            'internal_notes' => $validated['internal_notes'] ?? null,
+        ]);
+
+        return back()->with('success_message', "تم تحديث حالة طلب التواصل #{$inquiry->id} بنجاح.");
+    }
+}

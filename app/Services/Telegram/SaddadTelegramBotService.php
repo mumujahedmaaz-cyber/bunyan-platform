@@ -1,0 +1,306 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Telegram;
+
+use App\Models\AccessToken;
+use App\Models\Application;
+use App\Models\BootcampEnrollment;
+use App\Models\NotificationDelivery;
+use App\Models\ProgramRun;
+use App\Models\Student;
+use App\Models\TaskSubmission;
+use App\Models\User;
+use App\Services\Automation\TransactionalOutboxService;
+use App\Services\Bootcamp\BootcampStageProgressionService;
+use App\Services\Security\AccessTokenService;
+use App\Services\Security\AuditLoggerService;
+use Illuminate\Support\Facades\DB;
+
+class SaddadTelegramBotService
+{
+    public function __construct(
+        private readonly AccessTokenService $tokenService,
+        private readonly BootcampStageProgressionService $progressionService,
+        private readonly TransactionalOutboxService $outboxService,
+        private readonly AuditLoggerService $auditLogger
+    ) {}
+
+    /**
+     * Link student Telegram account via onboarding single-use token, enroll into Stage 1, and request invite link.
+     *
+     * @return array{student: Student, application: Application, enrollment: ?BootcampEnrollment}
+     */
+    public function linkStudentOnboarding(
+        string $plainToken,
+        int $telegramChatId,
+        ?string $telegramUsername = null
+    ): array {
+        return DB::transaction(function () use ($plainToken, $telegramChatId, $telegramUsername): array {
+            $token = $this->tokenService->consumeToken($plainToken, 'telegram_link_onboarding');
+
+            $app = Application::where('id', $token->application_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $student = Student::where('id', $app->student_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $student->update([
+                'telegram_chat_id' => $telegramChatId,
+                'telegram_username_cached' => $telegramUsername,
+                'telegram_linked_at' => now(),
+            ]);
+
+            $app->update([
+                'joined_telegram_group_at' => now(),
+            ]);
+
+            $app->loadMissing('programRun');
+            $enrollment = BootcampEnrollment::where('application_id', $app->id)->first();
+            if ($enrollment === null && $app->programRun?->program_type === 'bootcamp' && $app->programRun?->stages()->exists()) {
+                $enrollment = $this->progressionService->enrollAcceptedApplicant($app);
+            }
+
+            $this->outboxService->enqueueEvent(
+                eventType: 'generate_single_use_group_invite',
+                aggregateType: 'application',
+                aggregateId: $app->id,
+                payload: [
+                    'telegram_group_id' => $app->programRun?->telegram_group_id,
+                    'telegram_chat_id' => $telegramChatId,
+                    'student_id' => $student->id,
+                ]
+            );
+
+            $this->auditLogger->log(
+                actorType: 'student_self',
+                actorId: $student->id,
+                action: 'telegram.student_onboarded',
+                targetType: 'student',
+                targetId: $student->id,
+                oldValues: null,
+                newValues: [
+                    'telegram_chat_id' => $telegramChatId,
+                    'telegram_username' => $telegramUsername,
+                ],
+                reason: 'Initial student Telegram onboarding completed',
+            );
+
+            return [
+                'student' => $student->fresh(),
+                'application' => $app->fresh(),
+                'enrollment' => $enrollment?->fresh(),
+            ];
+        });
+    }
+
+    /**
+     * Initiate secure Telegram account relink by revoking active tokens and emailing a fresh 30-min token.
+     *
+     * @return array{plain_token: string, token: AccessToken}
+     */
+    public function initiateTelegramRelink(Student $student, ?int $requestedByUserId = null): array
+    {
+        return DB::transaction(function () use ($student, $requestedByUserId): array {
+            AccessToken::where('student_id', $student->id)
+                ->whereIn('purpose', ['telegram_relink', 'telegram_link_onboarding'])
+                ->whereNull('revoked_at')
+                ->update(['revoked_at' => now()]);
+
+            $tokenData = $this->tokenService->issueToken(
+                purpose: 'telegram_relink',
+                expiresAt: now()->addMinutes(30),
+                studentId: $student->id,
+                maxUses: 1
+            );
+
+            $plainToken = $tokenData['plain_token'];
+            $tokenModel = $tokenData['model'];
+
+            $outboxEvent = $this->outboxService->enqueueEvent(
+                eventType: 'send_telegram_relink_email',
+                aggregateType: 'student',
+                aggregateId: $student->id,
+                payload: [
+                    'student_id' => $student->id,
+                    'email' => $student->email,
+                    'plain_token' => $plainToken,
+                ]
+            );
+
+            NotificationDelivery::create([
+                'idempotency_key' => "tg_relink:student_{$student->id}:tok_{$tokenModel->id}",
+                'outbox_event_id' => $outboxEvent->id,
+                'student_id' => $student->id,
+                'channel' => 'email',
+                'recipient_address' => $student->email,
+                'message_type' => 'email_verification',
+                'status' => 'queued',
+            ]);
+
+            $this->auditLogger->log(
+                actorType: $requestedByUserId !== null ? 'user' : 'student_self',
+                actorId: $requestedByUserId ?? $student->id,
+                action: 'telegram.relink_initiated',
+                targetType: 'student',
+                targetId: $student->id,
+                oldValues: null,
+                newValues: ['token_id' => $tokenModel->id],
+                reason: 'Requested Telegram account relinking token',
+            );
+
+            return [
+                'plain_token' => $plainToken,
+                'token' => $tokenModel,
+            ];
+        });
+    }
+
+    /**
+     * Complete Telegram relink, kick old account from groups via outbox, and update student records.
+     */
+    public function completeTelegramRelink(
+        string $plainToken,
+        int $newTelegramChatId,
+        ?string $newTelegramUsername = null
+    ): Student {
+        return DB::transaction(function () use ($plainToken, $newTelegramChatId, $newTelegramUsername): Student {
+            $token = $this->tokenService->consumeToken($plainToken, 'telegram_relink');
+
+            $student = Student::where('id', $token->student_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $oldChatId = $student->telegram_chat_id;
+
+            $student->update([
+                'telegram_chat_id' => $newTelegramChatId,
+                'telegram_username_cached' => $newTelegramUsername,
+                'telegram_linked_at' => now(),
+            ]);
+
+            if ($oldChatId !== null && $oldChatId !== $newTelegramChatId) {
+                $groupIds = ProgramRun::whereHas('applications', function ($q) use ($student): void {
+                    $q->where('student_id', $student->id);
+                })
+                    ->whereNotNull('telegram_group_id')
+                    ->pluck('telegram_group_id')
+                    ->toArray();
+
+                $this->outboxService->enqueueEvent(
+                    eventType: 'kick_old_telegram_account_from_groups',
+                    aggregateType: 'student',
+                    aggregateId: $student->id,
+                    payload: [
+                        'old_telegram_chat_id' => $oldChatId,
+                        'new_telegram_chat_id' => $newTelegramChatId,
+                        'telegram_group_ids' => $groupIds,
+                    ]
+                );
+            }
+
+            $this->auditLogger->log(
+                actorType: 'student_self',
+                actorId: $student->id,
+                action: 'telegram.account_relinked',
+                targetType: 'student',
+                targetId: $student->id,
+                oldValues: ['telegram_chat_id' => $oldChatId],
+                newValues: [
+                    'telegram_chat_id' => $newTelegramChatId,
+                    'telegram_username' => $newTelegramUsername,
+                ],
+                reason: 'Telegram account relinking successfully completed',
+            );
+
+            return $student->fresh();
+        });
+    }
+
+    /**
+     * Build rich, role-aware payload for a Telegram chat (visitor, student, or staff).
+     *
+     * @return array<string, mixed>
+     */
+    public function buildHomePayloadForChatId(int $telegramChatId): array
+    {
+        $openRuns = ProgramRun::with('program')
+            ->where('status', 'registration_open')
+            ->get()
+            ->map(function ($run): array {
+                return [
+                    'run_code' => $run->run_code,
+                    'program_title' => $run->program?->title ?? '',
+                    'cohort_title' => $run->cohort_title,
+                    'program_type' => $run->program_type,
+                    'registration_url' => route('public.runs.show', [
+                        'programSlug' => $run->program?->slug ?? 'program',
+                        'runCode' => $run->run_code,
+                    ]).'?ref=telegram_bot',
+                ];
+            });
+
+        $recordedWorkshops = ProgramRun::with('program')
+            ->where('program_type', 'workshop')
+            ->where('status', 'completed')
+            ->where(function ($q): void {
+                $q->whereNotNull('recorded_video_url')
+                    ->orWhereNotNull('telegram_channel_post_url');
+            })
+            ->get()
+            ->map(function ($run): array {
+                return [
+                    'title' => $run->program?->title ?? $run->cohort_title,
+                    'recorded_video_url' => $run->recorded_video_url,
+                    'telegram_channel_post_url' => $run->telegram_channel_post_url,
+                ];
+            });
+
+        $payload = [
+            'public_explorer' => [
+                'open_runs' => $openRuns->toArray(),
+                'recorded_workshops' => $recordedWorkshops->toArray(),
+                'about_bunyan' => [
+                    'commitment_expectation' => 'الالتزام التام بساعات العمل اليومية وتوثيق الإنجاز.',
+                    'staged_filtering_rules' => 'تصفية مرحلية عادلة ومبنية على إنجاز المشاريع الإلزامية والحضور.',
+                    'educational_promise' => 'بناء خبرة برمجية عملية ونوعية توازي متطلبات سوق العمل العالمي.',
+                ],
+            ],
+        ];
+
+        // Check if student
+        $enrollment = BootcampEnrollment::whereHas('application.student', function ($q) use ($telegramChatId): void {
+            $q->where('telegram_chat_id', $telegramChatId);
+        })
+            ->with(['currentStage'])
+            ->orderByDesc('id')
+            ->first();
+
+        if ($enrollment !== null) {
+            $payload['student_dashboard'] = [
+                'enrollment_id' => $enrollment->id,
+                'stage_number' => $enrollment->currentStage?->stage_number ?? 1,
+                'stage_title' => $enrollment->currentStage?->title ?? '',
+                'cached_total_points' => (int) $enrollment->cached_total_points,
+                'current_streak_days' => (int) $enrollment->current_streak_days,
+                'shields_remaining_in_stage' => (int) $enrollment->shields_remaining_in_stage,
+                'academic_status' => $enrollment->academic_status,
+                'leave_status' => $enrollment->leave_status,
+            ];
+        }
+
+        // Check if mentor or super admin
+        $user = User::where('telegram_chat_id', $telegramChatId)
+            ->where('is_active', true)
+            ->first();
+
+        if ($user !== null && in_array($user->role, ['mentor', 'super_admin', 'tech_assistant'], true)) {
+            $payload['mentor_queue_count'] = TaskSubmission::where('status', 'pending_review')->count();
+        }
+
+        return $payload;
+    }
+}

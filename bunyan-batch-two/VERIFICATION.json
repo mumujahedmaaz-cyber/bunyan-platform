@@ -1,0 +1,18 @@
+{
+  "static_specification_audit": "passed",
+  "counts": {
+    "migrations": 8,
+    "models": 8,
+    "columns": 125,
+    "generated_columns": 4,
+    "foreign_keys": 15,
+    "checks": 3,
+    "unique_keys": 8,
+    "indexes": 13,
+    "feature_tests": 14
+  },
+  "all_fk_targets_have_explicit_unique_or_primary_keys": true,
+  "php_lint": "not run: PHP unavailable",
+  "mysql_migrations_and_rollback": "not run: MySQL/PHP unavailable",
+  "phpunit": "not run: Composer/PHP/MySQL unavailable"
+}

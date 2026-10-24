@@ -1,4 +1,6 @@
 *.log
+.env.production
+.env.production.*
 .DS_Store
 .env
 .env.backup

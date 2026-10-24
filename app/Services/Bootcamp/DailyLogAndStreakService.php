@@ -314,6 +314,13 @@ class DailyLogAndStreakService
         $runningStreak = 0;
         $maxHistoricalStreak = (int) $enrollment->longest_streak_days;
         $loggedSet = array_flip($loggedDates);
+        // Do not penalize an unfinished study day.
+        if (
+            ! isset($loggedSet[$currentStudyDate])
+            && ! isset($shieldDates[$currentStudyDate])
+        ) {
+            $refDateObj->subDay();
+        }
 
         for ($cursor = $minDate->copy(); $cursor->lte($refDateObj); $cursor->addDay()) {
             $curStr = $cursor->format('Y-m-d');

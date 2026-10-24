@@ -177,6 +177,34 @@ class BootcampStreakBuddyAndBotTest extends TestCase
         $this->assertEquals(2, $enrollment->current_streak_days);
         $this->assertEquals(2, $enrollment->longest_streak_days);
 
+        // 1.2.1 Before the 04:00 cutoff, the previous study day is active.
+        Carbon::setTestNow(Carbon::parse('2026-10-20 03:30:00', 'Asia/Damascus'));
+
+        $this->streakService->recalculateStreak($enrollment);
+        $enrollment->refresh();
+
+        $this->assertEquals(2, $enrollment->current_streak_days);
+
+        // 1.2.2 After the cutoff, the new study day has started.
+        // The student must retain the streak while this day is unfinished.
+        Carbon::setTestNow(Carbon::parse('2026-10-20 05:00:00', 'Asia/Damascus'));
+
+        $this->streakService->recalculateStreak($enrollment);
+        $enrollment->refresh();
+
+        $this->assertEquals(2, $enrollment->current_streak_days);
+        $this->assertEquals(2, $enrollment->longest_streak_days);
+
+        // 1.2.3 The student misses the entire previous study day.
+        // At the next cutoff, the streak must expire.
+        Carbon::setTestNow(Carbon::parse('2026-10-21 05:00:00', 'Asia/Damascus'));
+
+        $this->streakService->recalculateStreak($enrollment);
+        $enrollment->refresh();
+
+        $this->assertEquals(0, $enrollment->current_streak_days);
+        $this->assertEquals(2, $enrollment->longest_streak_days);
+
         // 1.3 Student misses Day 3 (2026-10-20) and logs Day 4 (2026-10-21) -> streak drops to 1, longest remains 2
         Carbon::setTestNow(Carbon::parse('2026-10-21 12:00:00', 'Asia/Damascus'));
         DailyLog::create([

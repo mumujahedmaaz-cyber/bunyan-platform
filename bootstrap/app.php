@@ -13,10 +13,27 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
+
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->redirectGuestsTo(fn (Request $request) => route('admin.login'));
+        $middleware->redirectGuestsTo(
+            fn (Request $request) => route('admin.login')
+        );
+
         $middleware->append(SetSecurityHeaders::class);
+        $middleware->trustProxies(
+            at: ['172.19.0.1'],
+            headers: Request::HEADER_X_FORWARDED_FOR
+                | Request::HEADER_X_FORWARDED_PROTO
+        );
+
+        $middleware->trustHosts(
+            at: fn () => app()->environment('production')
+                ? ['^bunyanteam\.tech$']
+                : ['^.*$'],
+            subdomains: false
+        );
     })
+
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),

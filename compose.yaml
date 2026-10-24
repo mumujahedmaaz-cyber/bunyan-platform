@@ -54,6 +54,30 @@ services:
     networks:
       - backend
 
+  
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: app
+    image: bunyan-app:local
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    command: >
+      php artisan queue:work database
+      --sleep=3
+      --tries=3
+      --timeout=60
+      --max-time=3600
+    stop_grace_period: 120s
+    depends_on:
+      mysql:
+        condition: service_healthy
+    volumes:
+      - laravel_storage:/var/www/html/storage
+    networks:
+      - backend
 
 networks:
   backend:

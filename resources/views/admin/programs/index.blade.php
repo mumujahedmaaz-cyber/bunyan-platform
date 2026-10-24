@@ -3,76 +3,13 @@
 @section('title', 'دليل البرامج التدريبية — لوحة تحكم بنيان')
 @section('header_title', 'دليل البرامج التدريبية والمعسكرات')
 
+@section('page_description', 'ابدأ بالبرامج المسجلة، وافتح نموذج الإضافة عندما تحتاج إلى إطلاق تجربة جديدة.')
+
 @section('content')
-<div style="display: grid; grid-template-columns: 2fr 1fr; gap: 1.5rem; align-items: start;">
-    <!-- Programs List -->
-    <div class="card">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem;">
-            <h2 class="card-title" style="margin-bottom: 0;">البرامج المسجلة ({{ $programs->count() }})</h2>
-        </div>
-
-        <div class="table-responsive">
-            <table class="admin-table">
-                <thead>
-                    <tr>
-                        <th>البرنامج</th>
-                        <th>النوع</th>
-                        <th>المسار</th>
-                        <th>الدفعات</th>
-                        <th>الحالة</th>
-                        <th>تاريخ الإنشاء</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse($programs as $prog)
-                        <tr>
-                            <td>
-                                <strong style="color: var(--text-earth-dark); display: block;">{{ $prog->title }}</strong>
-                                <span style="font-size: 0.8rem; color: var(--muted-stone);">{{ Str::limit($prog->short_description, 50) }}</span>
-                            </td>
-                            <td>
-                                @if($prog->type === 'bootcamp')
-                                    <span class="badge" style="background: #E8EAF6; color: #283593;">معسكر تدريبي</span>
-                                @else
-                                    <span class="badge" style="background: #FFF8E1; color: #F57F17;">ورشة عمل</span>
-                                @endif
-                            </td>
-                            <td>
-                                <span style="color: var(--text-earth); font-size: 0.9rem;">
-                                    {{ $prog->slug }}
-                                </span>
-                            </td>
-                            <td>
-                                <a href="{{ route('admin.runs.index') }}" style="font-weight: 700; color: var(--accent-orange); text-decoration: underline;">
-                                    {{ $prog->runs_count }} دفعة
-                                </a>
-                            </td>
-                            <td>
-                                @if($prog->is_published_on_catalog)
-                                    <span class="badge badge-active">معروض بالدليل</span>
-                                @else
-                                    <span class="badge" style="background: #E0E0E0; color: #616161;">مخفي</span>
-                                @endif
-                            </td>
-                            <td style="font-size: 0.8rem; color: var(--muted-stone);">
-                                {{ $prog->created_at->format('Y-m-d') }}
-                            </td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="6" style="text-align: center; padding: 2rem; color: var(--muted-stone);">
-                                لا توجد برامج مسجلة حتى الآن.
-                            </td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-    </div>
-
+<div class="record-layout">
     <!-- Create Program Form -->
-    <div class="card">
-        <h2 class="card-title">إضافة برنامج جديد</h2>
+    <details class="card create-panel" @if($errors->any()) open @endif><summary>إضافة برنامج جديد</summary>
+
         <form action="{{ route('admin.programs.store') }}" method="POST">
             @csrf
             <div style="margin-bottom: 1rem;">
@@ -115,6 +52,72 @@
                 حفظ البرنامج الجديد
             </button>
         </form>
+    </details>
+    <!-- Programs List -->
+    <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem;">
+            <h2 class="card-title" style="margin-bottom: 0;">البرامج المسجلة ({{ $programs->count() }})</h2>
+        </div>
+
+        <div class="table-responsive">
+            <table class="admin-table">
+                <thead>
+                    <tr>
+                        <th>البرنامج</th>
+                        <th>النوع</th>
+                        <th>المسار</th>
+                        <th>الدفعات</th>
+                        <th>الحالة</th>
+                        <th>تاريخ الإنشاء</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($programs as $prog)
+                        <tr>
+                            <td>
+                                <strong style="color: var(--text-earth-dark); display: block;">{{ $prog->title }}</strong>
+                                <span style="font-size: 0.8rem; color: var(--muted-stone);">{{ Str::limit($prog->short_description, 50) }}</span>
+                            </td>
+                            <td>
+                                @if($prog->type === 'bootcamp')
+                                    <span class="badge" style="background: var(--surface-3); color: var(--sand);">معسكر تدريبي</span>
+                                @else
+                                    <span class="badge" style="background: var(--warning-bg); color: var(--warning);">ورشة عمل</span>
+                                @endif
+                            </td>
+                            <td>
+                                <span style="color: var(--text-earth); font-size: 0.9rem;">
+                                    {{ $prog->slug }}
+                                </span>
+                            </td>
+                            <td>
+                                <a href="{{ route('admin.runs.index') }}" style="font-weight: 700; color: var(--accent-orange); text-decoration: underline;">
+                                    {{ $prog->runs_count }} دفعة
+                                </a>
+                            </td>
+                            <td>
+                                @if($prog->is_published_on_catalog)
+                                    <span class="badge badge-active">معروض بالدليل</span>
+                                @else
+                                    <span class="badge" style="background: var(--surface-3); color: var(--secondary-text);">مخفي</span>
+                                @endif
+                            </td>
+                            <td style="font-size: 0.8rem; color: var(--muted-stone);">
+                                {{ $prog->created_at->format('Y-m-d') }}
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="6" style="text-align: center; padding: 2rem; color: var(--muted-stone);">
+                                لا توجد برامج مسجلة حتى الآن.
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
     </div>
+
+
 </div>
 @endsection

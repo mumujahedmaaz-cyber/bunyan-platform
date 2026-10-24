@@ -56,6 +56,15 @@ class CertificateAndReviewService
                 throw new UnverifiedAttendanceException('Attendance must be confirmed present before issuing a certificate.');
             }
 
+            $existingCertificate = Certificate::where('program_run_id', $lockedApp->program_run_id)
+                ->where('student_id', $lockedApp->student_id)
+                ->where('certificate_type', 'workshop_attendance')
+                ->where('status', 'active')->first();
+
+            if ($existingCertificate) {
+                return $existingCertificate;
+            }
+
             $verificationCode = 'BUN-WS-'.strtoupper(bin2hex(random_bytes(6)));
             $recipientName = $lockedApp->student?->full_name
                 ?? ($lockedApp->applicant_snapshot_json['full_name'] ?? 'Workshop Participant');

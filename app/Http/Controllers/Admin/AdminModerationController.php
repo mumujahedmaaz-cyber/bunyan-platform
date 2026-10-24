@@ -78,11 +78,17 @@ class AdminModerationController extends Controller
     // Certificates
     // ──────────────────────────────────────────────────────────────────
 
-    public function certificatesIndex(): View
+    public function certificatesIndex(Request $request): View
     {
-        $certificates = Certificate::with(['student', 'programRun.program', 'issuer', 'revoker'])
+        $query = Certificate::with(['student', 'programRun.program', 'issuer', 'revoker']);
+
+        if (in_array($request->query('status'), ['active', 'revoked'], true)) {
+            $query->where('status', $request->query('status'));
+        }
+
+        $certificates = $query
             ->orderByDesc('id')
-            ->paginate(25);
+            ->paginate(25)->withQueryString();
 
         return view('admin.moderation.certificates', compact('certificates'));
     }

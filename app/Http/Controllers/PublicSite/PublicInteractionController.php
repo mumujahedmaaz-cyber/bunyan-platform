@@ -106,7 +106,7 @@ class PublicInteractionController extends Controller
         return back()->with('review_success', 'شكرًا لك! تم إرسال تقييمك الموثق بنجاح وسيتم اعتماده ونشره بعد المراجعة.');
     }
 
-    public function submitInquiry(Request $request): RedirectResponse
+    public function submitInquiry(Request $request): RedirectResponse|JsonResponse
     {
         $validated = $request->validate([
             'inquiry_type' => 'required|string|in:volunteer,mentor,sponsor',
@@ -132,6 +132,10 @@ class PublicInteractionController extends Controller
             'message_or_proposal' => $validated['message_or_proposal'],
             'status' => 'new',
         ]);
+
+        if ($request->wantsJson()) {
+            return response()->json(['message' => 'تم استلام طلبك بنجاح. سيتواصل فريق بنيان معك قريبًا.'], 201);
+        }
 
         return back()->with('inquiry_success', 'شكرًا لتواصلك معنا! تم استلام طلبك بنجاح وسيقوم فريق بنيان بالتواصل معك قريبًا.');
     }

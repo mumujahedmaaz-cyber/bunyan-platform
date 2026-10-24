@@ -5,7 +5,7 @@
 @push('styles')
 <style>
     .hero {
-        background: linear-gradient(135deg, rgba(255, 255, 255, 0.9) 0%, rgba(244, 234, 213, 0.8) 100%);
+        background: var(--surface-1);
         border: 2px solid var(--card-border);
         border-radius: 20px;
         padding: 4rem 2.5rem;
@@ -46,7 +46,7 @@
         margin-bottom: 4rem;
     }
     .metric-card {
-        background: #FFFFFF;
+        background: var(--surface-2);
         border: 1px solid var(--card-border);
         border-radius: 12px;
         padding: 1.75rem 1.25rem;
@@ -75,7 +75,7 @@
         margin-bottom: 4rem;
     }
     .program-card {
-        background: #FFFFFF;
+        background: var(--surface-2);
         border: 1px solid var(--card-border);
         border-radius: 16px;
         overflow: hidden;
@@ -102,20 +102,20 @@
         border-radius: 6px;
     }
     .badge-bootcamp {
-        background-color: #EDE7F6;
-        color: #5E35B1;
+        background-color: var(--surface-3);
+        color: var(--sand);
     }
     .badge-workshop {
-        background-color: #E0F2F1;
-        color: #00796B;
+        background-color: var(--surface-3);
+        color: var(--sand);
     }
     .badge-status {
         font-size: 0.75rem;
         font-weight: 700;
         padding: 0.2rem 0.5rem;
         border-radius: 4px;
-        background: #FFF3E0;
-        color: #E65100;
+        background: var(--warning-bg);
+        color: var(--warning);
     }
     .program-body {
         padding: 1.5rem;
@@ -153,7 +153,7 @@
         margin-bottom: 4rem;
     }
     .archive-card {
-        background: #FFFFFF;
+        background: var(--surface-2);
         border: 1px solid var(--card-border);
         border-radius: 12px;
         padding: 1.25rem;
@@ -166,19 +166,19 @@
         margin-bottom: 4rem;
     }
     .review-card {
-        background: #FFFFFF;
+        background: var(--surface-2);
         border: 1px solid var(--card-border);
         border-radius: 12px;
         padding: 1.5rem;
         box-shadow: var(--shadow-subtle);
     }
     .review-stars {
-        color: #F57F17;
+        color: var(--warning);
         font-size: 1.1rem;
         margin-bottom: 0.5rem;
     }
     .inquiry-box {
-        background: #FFFFFF;
+        background: var(--surface-2);
         border: 2px solid var(--card-border);
         border-radius: 16px;
         padding: 2.5rem;
@@ -201,7 +201,7 @@
         padding: 0.75rem 1rem;
         border: 1px solid var(--card-border);
         border-radius: 8px;
-        font-family: 'Tajawal', sans-serif;
+        font-family: 'Alexandria', sans-serif;
         font-size: 1rem;
         color: var(--text-earth);
         background-color: var(--bg-sand-light);
@@ -210,7 +210,7 @@
     .form-control:focus {
         outline: none;
         border-color: var(--accent-orange);
-        background-color: #FFFFFF;
+        background-color: var(--surface-2);
     }
 </style>
 @endpush
@@ -218,21 +218,80 @@
 @section('content')
 <!-- Hero Section -->
 <section class="hero">
-    <h1>ابنِ مستقبلك التقني مع نخبة الخبراء</h1>
-    <p>معسكرات تدريبية متقدمة، ورش عمل تطبيقية ومكثفة، وبيئة تعليمية عملية تؤهلك مباشرة لسوق العمل البرمجي مع شهادات موثقة رقمياً.</p>
-    <div style="display: flex; justify-content: center; gap: 1rem; flex-wrap: wrap;">
-        <a href="#programs" class="btn-cta" style="font-size: 1.1rem; padding: 0.75rem 2rem;">
-            استكشف المعسكرات المتاحة
-        </a>
-        <a href="#archive" class="btn-secondary" style="font-size: 1.1rem;">
-            أرشيف الورش المسجلة
-        </a>
+    <div class="hero-copy">
+        <span class="eyebrow">بنيان / مجتمع يتعلّم ويَبني</span>
+        <h1>المعرفة بداية.<br><em>والبناء أثر.</em></h1>
+        <p>طوّر مهاراتك التقنية بالتطبيق. معسكرات متعمقة وورش عملية، تجمعك بخبراء ومتعلمين يؤمنون أن أفضل طريقة للتعلّم هي أن تبني.</p>
+        <div class="hero-actions">
+            <a href="#programs" class="btn-cta">اكتشف برنامجك القادم <x-icon name="arrow" /></a>
+            <a href="#archive" class="btn-secondary"><x-icon name="play" /> تعلّم من الورش المسجلة</a>
+        </div>
+        <div class="hero-note">تعلّم تطبيقي · مجتمع تقني · إنجاز موثّق</div>
+    </div>
+    <div class="architecture" aria-hidden="true">
+        <svg viewBox="0 0 400 380" fill="none"><defs><linearGradient id="building-light" x1="70" y1="310" x2="300" y2="30" gradientUnits="userSpaceOnUse"><stop stop-color="#5d4037" stop-opacity=".2"/><stop offset="1" stop-color="#d59a65" stop-opacity=".7"/></linearGradient></defs><path d="M35 300 200 365 365 300M35 260 200 325 365 260M35 220 200 285 365 220" stroke="#74523a" stroke-opacity=".4"/><path d="m85 245 115 45 115-45V110L200 65 85 110v135Z" fill="url(#building-light)" stroke="#9e704d"/><path d="m85 110 115 45 115-45M200 155v135M125 126v134M165 142v134M240 140v134M280 125v135" stroke="#b98b62" stroke-opacity=".5"/><path d="m115 105 85-34 85 34-85 34-85-34Z" fill="#171210" stroke="#b58a63"/><path d="M200 71V28m0 0-12 12m12-12 12 12" stroke="#edaa78"/><path d="m45 180 32-13m246 0 32 13M200 320v24" stroke="#edaa78"/><circle cx="200" cy="28" r="4" fill="#edaa78"/></svg>
+        <span class="architecture-label">كل مهارة لبنة. وكل تجربة تبني.</span>
+    </div>
+</section>
+<nav class="journey-strip" aria-label="اختر مسارك">
+    <a href="#programs"><x-icon name="layers" /><span><strong>ابنِ مهارة جديدة</strong><small>اكتشف المعسكرات والورش المتاحة</small></span></a>
+    <a href="{{ route('public.certificates.index') }}"><x-icon name="shield" /><span><strong>تحقق من إنجاز</strong><small>ابحث في سجل شهادات بنيان</small></span></a>
+    <a href="#inquiries"><x-icon name="users" /><span><strong>كن جزءًا من الأثر</strong><small>شارك بخبرتك أو ادعم المجتمع</small></span></a>
+</nav>
+
+<!-- Active Programs Catalog -->
+<section id="programs">
+    <span class="section-index">01 / مسارات التعلّم</span><h2 class="section-title">خطوتك القادمة، تبدأ هنا.</h2>
+    <p class="section-subtitle">اختر تجربة تناسبك، ثم استعرض تفاصيل الدفعة ومواعيدها وحالة التسجيل.</p>
+    <div class="catalog-tools">
+        <div><label for="program-search">ابحث عن برنامج يناسبك</label><input id="program-search" type="search" placeholder="اسم البرنامج أو المهارة…" aria-describedby="catalog-count"></div>
+        <div><label for="program-type">نوع التجربة</label><select id="program-type"><option value="all">جميع البرامج</option><option value="bootcamp">المعسكرات</option><option value="workshop">ورش العمل</option></select></div>
+        <div><label for="program-availability">حالة التسجيل</label><select id="program-availability"><option value="all">جميع الحالات</option><option value="open">التسجيل مفتوح</option></select></div>
+    </div><p id="catalog-count" role="status" aria-live="polite">{{ $catalogPrograms->count() }} برامج في الدليل</p><div id="catalog-empty" class="empty-state" hidden><x-icon name="search" /><p>لا توجد برامج تطابق اختياراتك.</p><button type="button" class="btn-secondary" id="catalog-reset">مسح البحث والتصفية</button></div>
+    <div class="programs-grid">
+        @forelse($catalogPrograms as $program)
+            <article class="program-card" data-type="{{ $program->type }}" data-open-registration="{{ $program->runs->contains('status', 'registration_open') ? 'true' : 'false' }}">
+                <div class="program-header">
+                    <span class="badge-type {{ $program->type === 'bootcamp' ? 'badge-bootcamp' : 'badge-workshop' }}">
+                        <x-icon :name="$program->type === 'bootcamp' ? 'layers' : 'code'" /> {{ $program->type === 'bootcamp' ? 'معسكر تدريبي مكثف' : 'ورشة عمل تطبيقية' }}
+                    </span>
+                    <span class="badge-status">{{ $program->runs->count() }} دفعات منشورة</span>
+                </div>
+                <div class="program-body">
+                    <h3>{{ $program->title }}</h3>
+                    <p>{{ $program->short_description }}</p>
+
+                    <div class="run-list">
+                        @foreach($program->runs as $run)
+                            <div class="run-item">
+                                <div>
+                                    <strong style="color: var(--text-earth-dark); display: block;">{{ $run->cohort_title }}</strong>
+                                    <small style="color: var(--muted-stone);">
+                                        {{ $run->status === 'registration_open' ? ' التسجيل مفتوح' : ' جارية حالياً' }}
+                                    </small>
+                                </div>
+                                <a href="{{ route('public.runs.show', ['programSlug' => $program->slug, 'runCode' => $run->run_code]) }}" class="btn-cta" style="padding: 0.4rem 0.9rem; font-size: 0.85rem;">
+                                    {{ $run->status === 'registration_open' ? 'عرض البرنامج والتقديم' : 'عرض تفاصيل الدفعة' }}
+                                </a>
+                            </div>
+                        @endforeach
+                        @if($program->runs->isEmpty())
+                            <p class="no-cohorts">لا توجد دفعات مفتوحة حالياً. تابع الدليل للاطلاع على المواعيد القادمة.</p>
+                        @endif
+                    </div>
+                </div>
+            </article>
+        @empty
+            <div style="grid-column: 1 / -1; text-align: center; color: var(--muted-stone); padding: 3rem;">
+                لا توجد برامج متاحة للتسجيل حالياً، تابعنا للمزيد من الإعلانات قريباً.
+            </div>
+        @endforelse
     </div>
 </section>
 
 <!-- Metrics Section -->
 <section id="metrics">
-    <h2 class="section-title">أثر بنيان بالأرقام</h2>
+    <span class="section-index">02 / أثر مشترك</span><h2 class="section-title">أثر بنيان بالأرقام</h2>
     <p class="section-subtitle">إحصائيات حية وموثقة تعكس مسيرة التعلم والإنجاز</p>
     <div class="metrics-grid">
         @forelse($metrics as $metric)
@@ -248,51 +307,9 @@
     </div>
 </section>
 
-<!-- Active Programs Catalog -->
-<section id="programs">
-    <h2 class="section-title">البرامج والمعسكرات التدريبية</h2>
-    <p class="section-subtitle">برامج صُممت وفق أعلى المعايير الهندسية والبرمجية الحديثة</p>
-    <div class="programs-grid">
-        @forelse($catalogPrograms as $program)
-            <div class="program-card">
-                <div class="program-header">
-                    <span class="badge-type {{ $program->type === 'bootcamp' ? 'badge-bootcamp' : 'badge-workshop' }}">
-                        {{ $program->type === 'bootcamp' ? 'معسكر تدريبي مكثف' : 'ورشة عمل تطبيقية' }}
-                    </span>
-                    <span class="badge-status">{{ $program->runs->count() }} دفعات متاحة</span>
-                </div>
-                <div class="program-body">
-                    <h3>{{ $program->title }}</h3>
-                    <p>{{ $program->short_description }}</p>
-
-                    <div class="run-list">
-                        @foreach($program->runs as $run)
-                            <div class="run-item">
-                                <div>
-                                    <strong style="color: var(--text-earth-dark); display: block;">{{ $run->cohort_title }}</strong>
-                                    <small style="color: var(--muted-stone);">
-                                        {{ $run->status === 'registration_open' ? '🟢 التسجيل مفتوح' : '🔵 جارية حالياً' }}
-                                    </small>
-                                </div>
-                                <a href="{{ route('public.runs.show', ['programSlug' => $program->slug, 'runCode' => $run->run_code]) }}" class="btn-cta" style="padding: 0.4rem 0.9rem; font-size: 0.85rem;">
-                                    تفاصيل والتسجيل
-                                </a>
-                            </div>
-                        @endforeach
-                    </div>
-                </div>
-            </div>
-        @empty
-            <div style="grid-column: 1 / -1; text-align: center; color: var(--muted-stone); padding: 3rem;">
-                لا توجد برامج متاحة للتسجيل حالياً، تابعنا للمزيد من الإعلانات قريباً.
-            </div>
-        @endforelse
-    </div>
-</section>
-
 <!-- Recorded Workshops Archive -->
 <section id="archive">
-    <h2 class="section-title">أرشيف الورش المسجلة</h2>
+    <span class="section-index">03 / معرفة متاحة</span><h2 class="section-title">أرشيف الورش المسجلة</h2>
     <p class="section-subtitle">تسجيلات مجانية متاحة للمجتمع للاستفادة والتعلم الذاتي</p>
     <div class="archive-grid">
         @forelse($recordedWorkshops as $workshopRun)
@@ -303,7 +320,7 @@
                     {{ $workshopRun->program?->title ?? 'ورشة بنيان' }}
                 </p>
                 <a href="{{ $workshopRun->recorded_video_url }}" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="width: 100%; justify-content: center; font-size: 0.9rem; padding: 0.45rem;">
-                    📺 مشاهدة التسجيل
+                    <x-icon name="play" /> مشاهدة التسجيل
                 </a>
             </div>
         @empty
@@ -330,7 +347,7 @@
                 </p>
                 <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--card-border); padding-top: 0.75rem;">
                     <strong style="font-size: 0.9rem; color: var(--text-earth-dark);">{{ $review->student?->full_name }}</strong>
-                    <span style="font-size: 0.75rem; background: #E8F5E9; color: #2E7D32; padding: 0.2rem 0.5rem; border-radius: 4px; font-weight: 700;">
+                    <span style="font-size: 0.75rem; background: var(--success-bg); color: var(--success); padding: 0.2rem 0.5rem; border-radius: 4px; font-weight: 700;">
                         موثق ✓
                     </span>
                 </div>
@@ -341,7 +358,7 @@
 @endif
 
 <!-- Community Inquiries / Join Us -->
-<section id="inquiries">
+<section id="inquiries" class="inquiry-layout"><div class="inquiry-intro"><span class="section-index">معًا نبني الأثر</span><h2>خبرتك تصنع<br>بداية لغيرك.</h2><p>مساحة للمرشدين والمتطوعين والشركاء. أخبرنا بما يمكنك تقديمه، وسيتواصل فريق بنيان معك لمناقشة فرص التعاون.</p></div>
     <div class="inquiry-box">
         <h2 style="font-size: 1.8rem; font-weight: 800; text-align: center; margin-bottom: 0.5rem; color: var(--text-earth-dark);">
             انضم إلى مجتمع بنيان
@@ -362,9 +379,9 @@
                 <div class="form-group">
                     <label for="inquiry_type">نوع المشاركة *</label>
                     <select name="inquiry_type" id="inquiry_type" class="form-control" required>
-                        <option value="volunteer">متطوع في التنظيم / التنسيق</option>
-                        <option value="mentor">مرشد تقني أو مدرب</option>
-                        <option value="sponsor">شريك راعٍ أو ممول للبرامج</option>
+                        <option value="volunteer" @selected(old('inquiry_type', 'volunteer') === 'volunteer')>متطوع في التنظيم / التنسيق</option>
+                        <option value="mentor" @selected(old('inquiry_type', 'volunteer') === 'mentor')>مرشد تقني أو مدرب</option>
+                        <option value="sponsor" @selected(old('inquiry_type', 'volunteer') === 'sponsor')>شريك راعٍ أو ممول للبرامج</option>
                     </select>
                 </div>
                 <div class="form-group">

@@ -1,22 +1,24 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+    <meta name="color-scheme" content="dark">
+    <meta name="theme-color" content="#100D0C">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>تسجيل دخول المشرفين — منصة بنيان</title>
-    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
         :root {
-            --bg-sand: #F4EAD5;
-            --text-earth-dark: #3E2723;
-            --text-earth: #5D4037;
+            --bg-sand: var(--bg);
+            --text-earth-dark: var(--sand);
+            --text-earth: var(--sand);
             --accent-orange: #D35400;
-            --accent-orange-hover: #BA4A00;
-            --card-border: #E8DCC4;
+            --accent-orange-hover: var(--orange-hover);
+            --card-border: var(--border);
         }
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
-            font-family: 'Tajawal', sans-serif;
+            font-family: 'Alexandria', sans-serif;
             background-color: var(--bg-sand);
             color: var(--text-earth);
             display: flex;
@@ -26,7 +28,7 @@
             padding: 1.5rem;
         }
         .login-card {
-            background: #FFFFFF;
+            background: var(--surface-2);
             border: 2px solid var(--card-border);
             border-radius: 16px;
             padding: 3rem 2.5rem;
@@ -43,7 +45,7 @@
         }
         .subtitle {
             text-align: center;
-            color: #8D6E63;
+            color: var(--secondary-text);
             font-size: 0.95rem;
             margin-bottom: 2rem;
         }
@@ -61,19 +63,19 @@
             padding: 0.75rem 1rem;
             border: 1px solid var(--card-border);
             border-radius: 8px;
-            font-family: 'Tajawal', sans-serif;
+            font-family: 'Alexandria', sans-serif;
             font-size: 1rem;
-            background: #FAF5EB;
+            background: var(--surface-1);
         }
         .form-control:focus {
             outline: none;
             border-color: var(--accent-orange);
-            background: #FFFFFF;
+            background: var(--surface-2);
         }
         .btn-cta {
             width: 100%;
             background-color: var(--accent-orange);
-            color: #FFFFFF;
+            color: var(--surface-2);
             padding: 0.75rem;
             border-radius: 8px;
             font-weight: 700;
@@ -81,23 +83,24 @@
             border: none;
             cursor: pointer;
             margin-top: 1rem;
-            font-family: 'Tajawal', sans-serif;
+            font-family: 'Alexandria', sans-serif;
         }
         .btn-cta:hover { background-color: var(--accent-orange-hover); }
         .alert-error {
-            background: #FFEBEE;
-            color: #C62828;
-            border: 1px solid #EF9A9A;
+            background: var(--danger-bg);
+            color: var(--danger);
+            border: 1px solid var(--danger-border);
             padding: 0.75rem 1rem;
             border-radius: 8px;
             margin-bottom: 1.25rem;
             font-size: 0.9rem;
         }
     </style>
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body>
-    <div class="login-card">
-        <div class="brand">منصة بنيان</div>
+<body class="login-page">
+    <div class="login-intro"><div class="brand">بنيان.</div><h1>خلف كل تجربة تعلّم،<br>فريق يصنع الأثر.</h1><p>مساحة تشغيل البرامج، ومتابعة المتعلمين، وتوثيق إنجازاتهم.</p><a class="login-return" href="{{ route('public.home') }}">العودة إلى موقع بنيان <x-icon name="arrow" /></a></div><div class="login-card">
+        <h2 class="brand">مرحبًا بعودتك</h2>
         <div class="subtitle">بوابة دخول المشرفين والمدربين</div>
 
         @if($errors->any())
@@ -128,5 +131,7 @@
             <button type="submit" class="btn-cta">دخول إلى لوحة التحكم</button>
         </form>
     </div>
+
+    <script type="application/json" id="form-errors">@json($errors->messages())</script>
 </body>
 </html>

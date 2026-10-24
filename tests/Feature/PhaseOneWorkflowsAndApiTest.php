@@ -229,6 +229,8 @@ class PhaseOneWorkflowsAndApiTest extends TestCase
 
         // Now certificate issuance succeeds!
         $cert = $this->certReviewService->issueWorkshopCertificate($app, $this->reviewer->id);
+        $duplicate = $this->certReviewService->issueWorkshopCertificate($app, $this->reviewer->id);
+        $this->assertSame($cert->id, $duplicate->id);
         $this->assertInstanceOf(Certificate::class, $cert);
         $this->assertEquals('active', $cert->status);
         $this->assertEquals('workshop_attendance', $cert->certificate_type);

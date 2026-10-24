@@ -3,7 +3,9 @@
 @section('title', 'مساحة عمليات المعسكر — ' . $run->cohort_title)
 @section('header_title', 'مساحة عمليات المعسكر: ' . $run->cohort_title)
 
+@section('page_description', 'انتقل بين مراجعة التسليمات، متابعة الطلاب، وبناء المنهاج دون فقدان سياق الدفعة.')
 @section('content')
+<nav class="section-nav" aria-label="أقسام المعسكر"><a href="#submissions">التسليمات</a><a href="#learners">الطلاب والتأهيل</a><a href="#curriculum">المنهاج والجلسات</a><a href="#community">الصدارة والرفقاء</a></nav>
 <!-- Header & Run Info Bar -->
 <div class="card" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem;">
     <div>
@@ -22,24 +24,154 @@
 </div>
 
 @if (session('status'))
-    <div class="card" style="background: #E8F5E9; border-color: #A5D6A7; color: #2E7D32; font-weight: 700; margin-bottom: 1.5rem;">
+    <div class="card" style="background: var(--success-bg); border-color: var(--success-border); color: var(--success); font-weight: 700; margin-bottom: 1.5rem;">
         ✓ {{ session('status') }}
     </div>
 @endif
 
+<!-- Pending Submissions Queue -->
+<div id="submissions" class="card" style="margin-bottom: 2rem;">
+    <h3 style="font-size: 1.15rem; color: var(--text-earth-dark); margin-bottom: 1rem; display: flex; align-items: center; justify-content: space-between;">
+        <span><x-icon name="layers" /> طابور مراجعة مهام ومشاريع الطلاب ({{ $pendingSubmissions->count() }})</span>
+    </h3>
+    @if ($pendingSubmissions->isEmpty())
+        <div style="text-align: center; color: var(--muted-stone); padding: 1.5rem;">لا توجد تسليمات بانتظار المراجعة.</div>
+    @else
+        <div class="table-responsive">
+            <table class="admin-table" style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
+                <thead>
+                    <tr style="border-bottom: 2px solid var(--card-border); color: var(--muted-stone); text-align: right;">
+                        <th style="padding: 0.5rem;">الطالب</th>
+                        <th style="padding: 0.5rem;">المهمة</th>
+                        <th style="padding: 0.5rem; text-align: center;">الإصدار</th>
+                        <th style="padding: 0.5rem;">رابط المستودع</th>
+                        <th style="padding: 0.5rem;">توضيح الطالب</th>
+                        <th style="padding: 0.5rem;">إجراء المراجعة</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach ($pendingSubmissions as $sub)
+                        <tr style="border-bottom: 1px solid var(--card-border);">
+                            <td style="padding: 0.5rem; font-weight: 700;">{{ $sub->enrollment?->application?->student?->full_name }}</td>
+                            <td style="padding: 0.5rem;">
+                                <strong>{{ $sub->task?->title }}</strong>
+                                @if ($sub->task?->is_mandatory_stage_project)
+                                    <span class="badge" style="background: var(--danger-bg); color: var(--danger);">مشروع تصفية</span>
+                                @endif
+                            </td>
+                            <td style="padding: 0.5rem; text-align: center;">v{{ $sub->version_number }}</td>
+                            <td style="padding: 0.5rem;"><a href="{{ $sub->github_repo_url }}" target="_blank" style="color: var(--sand);">GitHub &nearr;</a></td>
+                            <td style="padding: 0.5rem; max-width: 250px;">{{ Str::limit($sub->explanation_text ?? 'تسجيل صوتي', 60) }}</td>
+                            <td style="padding: 0.5rem;">
+                                <form action="{{ route('admin.bootcamp.submissions.review', $sub) }}" method="POST" style="display: flex; gap: 0.25rem; align-items: center;">
+                                    @csrf
+                                    <input type="text" name="feedback_text" placeholder="ملاحظات المراجعة..." style="font-size: 0.75rem; padding: 0.25rem; width: 140px;">
+                                    <button type="submit" name="decision_status" value="approved" class="btn-secondary" style="font-size: 0.75rem; padding: 0.25rem 0.5rem; background: var(--success); color: var(--sand);">اعتماد</button>
+                                    <button type="submit" name="decision_status" value="approved_distinction" class="btn-secondary" style="font-size: 0.75rem; padding: 0.25rem 0.5rem; background: var(--sand); color: var(--sand);">امتياز</button>
+                                    <button type="submit" name="decision_status" value="changes_requested" class="btn-secondary" style="font-size: 0.75rem; padding: 0.25rem 0.5rem; background: var(--danger); color: var(--sand);">طلب تعديل</button>
+                                </form>
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
+</div>
+
+<!-- Enrollments & Progression Table -->
+<div id="learners" class="card" style="margin-bottom: 2rem;">
+    <h3 style="font-size: 1.15rem; color: var(--text-earth-dark); margin-bottom: 1rem;">
+        <x-icon name="users" /> طلاب المعسكر وحالة التأهيل الأكاديمي ({{ $enrollments->count() }})
+    </h3>
+    <div class="table-responsive">
+        <table class="admin-table" style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
+            <thead>
+                <tr style="border-bottom: 2px solid var(--card-border); color: var(--muted-stone); text-align: right;">
+                    <th style="padding: 0.5rem;">الطالب</th>
+                    <th style="padding: 0.5rem;">المرحلة الحالية</th>
+                    <th style="padding: 0.5rem; text-align: center;">النقاط</th>
+                    <th style="padding: 0.5rem; text-align: center;">التتابع</th>
+                    <th style="padding: 0.5rem; text-align: center;">الدروع</th>
+                    <th style="padding: 0.5rem; text-align: center;">الحالة الأكاديمية</th>
+                    <th style="padding: 0.5rem; text-align: center;">أهلية التأهل</th>
+                    <th style="padding: 0.5rem;">القرارات والعمليات</th>
+                </tr>
+            </thead>
+            <tbody>
+                @forelse($enrollments as $enr)
+                    @php $eligibility = $enrollmentEligibilities[$enr->id] ?? null; @endphp
+                    <tr style="border-bottom: 1px solid var(--card-border);">
+                        <td style="padding: 0.5rem;">
+                            <strong>{{ $enr->application?->student?->full_name }}</strong>
+                            <div style="font-size: 0.75rem; color: var(--muted-stone);">{{ $enr->application?->student?->email }}</div>
+                        </td>
+                        <td style="padding: 0.5rem;">
+                            المرحلة {{ $enr->currentStage?->stage_number }}: {{ $enr->currentStage?->title }}
+                        </td>
+                        <td style="padding: 0.5rem; text-align: center; font-weight: 800;">{{ $enr->cached_total_points }}</td>
+                        <td style="padding: 0.5rem; text-align: center;"><x-icon name="layers" /> {{ $enr->current_streak_days }}</td>
+                        <td style="padding: 0.5rem; text-align: center;"><x-icon name="shield" /> {{ $enr->shields_remaining_in_stage }}</td>
+                        <td style="padding: 0.5rem; text-align: center;">
+                            @if ($enr->academic_status === 'active')
+                                <span class="badge" style="background: var(--success-bg); color: var(--success);">نشط</span>
+                            @elseif ($enr->academic_status === 'at_risk')
+                                <span class="badge" style="background: var(--warning-bg); color: var(--warning);">مهدد</span>
+                            @elseif ($enr->academic_status === 'completed_graduated')
+                                <span class="badge" style="background: var(--surface-3); color: var(--sand);">متخرج <x-icon name="award" /></span>
+                            @elseif ($enr->academic_status === 'eliminated')
+                                <span class="badge" style="background: var(--danger-bg); color: var(--danger);">مستبعد</span>
+                            @endif
+                        </td>
+                        <td style="padding: 0.5rem; text-align: center;">
+                            @if ($eligibility && $eligibility['eligible'])
+                                <span class="badge" style="background: var(--success-bg); color: var(--success);">مستوفٍ للشروط ✓</span>
+                            @else
+                                <span class="badge" style="background: var(--danger-bg); color: var(--danger);">غير مستوفٍ</span>
+                            @endif
+                        </td>
+                        <td style="padding: 0.5rem;">
+                            <div style="display: flex; gap: 0.25rem; flex-wrap: wrap;">
+                                <!-- Stage Transition -->
+                                <form action="{{ route('admin.bootcamp.enrollments.stage-transition', $enr) }}" method="POST" style="display: inline-flex; gap: 0.25rem;">
+                                    @csrf
+                                    <input type="hidden" name="reason" value="قرار مرحلي من الإدارة">
+                                    <button type="submit" name="decision" value="passed" class="btn-secondary" style="font-size: 0.7rem; padding: 0.2rem 0.4rem; background: var(--success); color: var(--sand);">تأهيل</button>
+                                    <button type="submit" name="decision" value="waived_with_plan" class="btn-secondary" style="font-size: 0.7rem; padding: 0.2rem 0.4rem; background: var(--warning); color: var(--sand);">استثناء</button>
+                                    <button type="submit" name="decision" value="failed_eliminated" class="btn-secondary" style="font-size: 0.7rem; padding: 0.2rem 0.4rem; background: var(--danger); color: var(--sand);" onclick="return confirm('تأكيد استبعاد الطالب؟');">استبعاد</button>
+                                </form>
+
+                                <!-- Issue Graduation Certificate -->
+                                @if ($enr->academic_status === 'completed_graduated')
+                                    <form action="{{ route('admin.bootcamp.enrollments.issue-certificate', $enr) }}" method="POST" style="display: inline;">
+                                        @csrf
+                                        <button type="submit" class="btn-cta" style="font-size: 0.7rem; padding: 0.2rem 0.5rem;">إصدار الشهادة <x-icon name="award" /></button>
+                                    </form>
+                                @endif
+                            </div>
+                        </td>
+                    </tr>
+                @empty
+                    <tr><td colspan="8" class="empty-state">لم ينضم طلاب إلى المعسكر بعد. ستظهر هنا متابعة تقدمهم بعد قبول طلباتهم.</td></tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
+</div>
+
 <!-- Grid: Leaderboard & Quick Stats -->
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.5rem; margin-bottom: 2rem;">
+<div id="community" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.5rem; margin-bottom: 2rem;">
     <!-- Weekly Leaderboard Preview -->
     <div class="card">
         <h3 style="font-size: 1.1rem; color: var(--text-earth-dark); margin-bottom: 1rem; display: flex; align-items: center; justify-content: space-between;">
-            <span>🏆 صدارة الأسبوع الحالي (توقيت المعسكر)</span>
+            <span><x-icon name="award" /> صدارة الأسبوع الحالي (توقيت المعسكر)</span>
             <span style="font-size: 0.8rem; color: var(--muted-stone);">أعلى 10</span>
         </h3>
         @if ($leaderboard->isEmpty())
             <div style="text-align: center; color: var(--muted-stone); padding: 1rem;">لا توجد نقاط مسجلة لهذا الأسبوع بعد.</div>
         @else
-            <div style="overflow-x: auto;">
-                <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
+            <div class="table-responsive">
+                <table class="admin-table" style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
                     <thead>
                         <tr style="border-bottom: 2px solid var(--card-border); color: var(--muted-stone); text-align: right;">
                             <th style="padding: 0.5rem;">#</th>
@@ -54,8 +186,8 @@
                             <tr style="border-bottom: 1px solid var(--card-border);">
                                 <td style="padding: 0.5rem; font-weight: 700;">{{ $index + 1 }}</td>
                                 <td style="padding: 0.5rem; font-weight: 700; color: var(--text-earth-dark);">{{ $entry['student_name'] }}</td>
-                                <td style="padding: 0.5rem; text-align: center; color: #2E7D32; font-weight: 800;">+{{ $entry['weekly_points'] }}</td>
-                                <td style="padding: 0.5rem; text-align: center;">🔥 {{ $entry['current_streak_days'] }}</td>
+                                <td style="padding: 0.5rem; text-align: center; color: var(--success); font-weight: 800;">+{{ $entry['weekly_points'] }}</td>
+                                <td style="padding: 0.5rem; text-align: center;"><x-icon name="layers" /> {{ $entry['current_streak_days'] }}</td>
                                 <td style="padding: 0.5rem; text-align: center; font-weight: 700;">{{ $entry['cached_total_points'] }}</td>
                             </tr>
                         @endforeach
@@ -68,7 +200,7 @@
     <!-- Active Buddy Pairs & Blockers -->
     <div class="card">
         <h3 style="font-size: 1.1rem; color: var(--text-earth-dark); margin-bottom: 1rem;">
-            🤝 ثنائيات الرفقاء النشطة ({{ $activeBuddyPairs->count() }})
+            <x-icon name="users" /> ثنائيات الرفقاء النشطة ({{ $activeBuddyPairs->count() }})
         </h3>
         @if ($activeBuddyPairs->isEmpty())
             <div style="text-align: center; color: var(--muted-stone); padding: 1rem;">لا توجد ثنائيات نشطة حالياً.</div>
@@ -77,14 +209,14 @@
                 @foreach ($activeBuddyPairs as $pair)
                     <div style="background: var(--bg-sand-light); padding: 0.75rem; border-radius: 8px; display: flex; justify-content: space-between; align-items: center;">
                         <div>
-                            <strong>{{ $pair->lowEnrollment?->application?->student?->full_name }}</strong> ↔ 
+                            <strong>{{ $pair->lowEnrollment?->application?->student?->full_name }}</strong> ↔
                             <strong>{{ $pair->highEnrollment?->application?->student?->full_name }}</strong>
                             <div style="font-size: 0.75rem; color: var(--muted-stone); margin-top: 0.25rem;">بدأت: {{ $pair->started_at?->format('Y-m-d') }}</div>
                         </div>
                         <form action="{{ route('admin.bootcamp.buddy-pairs.end', $pair) }}" method="POST" onsubmit="return confirm('إنهاء هذه الثنائية؟');">
                             @csrf
                             <input type="hidden" name="reason" value="إنهاء يدوي من إدارة المعسكر">
-                            <button type="submit" class="btn-secondary" style="font-size: 0.75rem; padding: 0.25rem 0.5rem; color: #C62828;">إنهاء</button>
+                            <button type="submit" class="btn-secondary" style="font-size: 0.75rem; padding: 0.25rem 0.5rem; color: var(--danger);">إنهاء</button>
                         </form>
                     </div>
                 @endforeach
@@ -114,138 +246,10 @@
     </div>
 </div>
 
-<!-- Pending Submissions Queue -->
-<div class="card" style="margin-bottom: 2rem;">
-    <h3 style="font-size: 1.15rem; color: var(--text-earth-dark); margin-bottom: 1rem; display: flex; align-items: center; justify-content: space-between;">
-        <span>📥 طابور مراجعة مهام ومشاريع الطلاب ({{ $pendingSubmissions->count() }})</span>
-    </h3>
-    @if ($pendingSubmissions->isEmpty())
-        <div style="text-align: center; color: var(--muted-stone); padding: 1.5rem;">لا توجد تسليمات بانتظار المراجعة.</div>
-    @else
-        <div style="overflow-x: auto;">
-            <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
-                <thead>
-                    <tr style="border-bottom: 2px solid var(--card-border); color: var(--muted-stone); text-align: right;">
-                        <th style="padding: 0.5rem;">الطالب</th>
-                        <th style="padding: 0.5rem;">المهمة</th>
-                        <th style="padding: 0.5rem; text-align: center;">الإصدار</th>
-                        <th style="padding: 0.5rem;">رابط المستودع</th>
-                        <th style="padding: 0.5rem;">توضيح الطالب</th>
-                        <th style="padding: 0.5rem;">إجراء المراجعة</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach ($pendingSubmissions as $sub)
-                        <tr style="border-bottom: 1px solid var(--card-border);">
-                            <td style="padding: 0.5rem; font-weight: 700;">{{ $sub->enrollment?->application?->student?->full_name }}</td>
-                            <td style="padding: 0.5rem;">
-                                <strong>{{ $sub->task?->title }}</strong>
-                                @if ($sub->task?->is_mandatory_stage_project)
-                                    <span class="badge" style="background: #FFEBEE; color: #C62828;">مشروع تصفية</span>
-                                @endif
-                            </td>
-                            <td style="padding: 0.5rem; text-align: center;">v{{ $sub->version_number }}</td>
-                            <td style="padding: 0.5rem;"><a href="{{ $sub->github_repo_url }}" target="_blank" style="color: #1565C0;">GitHub &nearr;</a></td>
-                            <td style="padding: 0.5rem; max-width: 250px;">{{ Str::limit($sub->explanation_text ?? 'تسجيل صوتي', 60) }}</td>
-                            <td style="padding: 0.5rem;">
-                                <form action="{{ route('admin.bootcamp.submissions.review', $sub) }}" method="POST" style="display: flex; gap: 0.25rem; align-items: center;">
-                                    @csrf
-                                    <input type="text" name="feedback_text" placeholder="ملاحظات المراجعة..." style="font-size: 0.75rem; padding: 0.25rem; width: 140px;">
-                                    <button type="submit" name="decision_status" value="approved" class="btn-secondary" style="font-size: 0.75rem; padding: 0.25rem 0.5rem; background: #2E7D32; color: #FFF;">اعتماد</button>
-                                    <button type="submit" name="decision_status" value="approved_distinction" class="btn-secondary" style="font-size: 0.75rem; padding: 0.25rem 0.5rem; background: #6A1B9A; color: #FFF;">امتياز</button>
-                                    <button type="submit" name="decision_status" value="changes_requested" class="btn-secondary" style="font-size: 0.75rem; padding: 0.25rem 0.5rem; background: #C62828; color: #FFF;">طلب تعديل</button>
-                                </form>
-                            </td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
-        </div>
-    @endif
-</div>
-
-<!-- Enrollments & Progression Table -->
-<div class="card" style="margin-bottom: 2rem;">
-    <h3 style="font-size: 1.15rem; color: var(--text-earth-dark); margin-bottom: 1rem;">
-        👥 طلاب المعسكر وحالة التأهيل الأكاديمي ({{ $enrollments->count() }})
-    </h3>
-    <div style="overflow-x: auto;">
-        <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
-            <thead>
-                <tr style="border-bottom: 2px solid var(--card-border); color: var(--muted-stone); text-align: right;">
-                    <th style="padding: 0.5rem;">الطالب</th>
-                    <th style="padding: 0.5rem;">المرحلة الحالية</th>
-                    <th style="padding: 0.5rem; text-align: center;">النقاط</th>
-                    <th style="padding: 0.5rem; text-align: center;">التتابع</th>
-                    <th style="padding: 0.5rem; text-align: center;">الدروع</th>
-                    <th style="padding: 0.5rem; text-align: center;">الحالة الأكاديمية</th>
-                    <th style="padding: 0.5rem; text-align: center;">أهلية التأهل</th>
-                    <th style="padding: 0.5rem;">القرارات والعمليات</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach ($enrollments as $enr)
-                    @php $eligibility = $enrollmentEligibilities[$enr->id] ?? null; @endphp
-                    <tr style="border-bottom: 1px solid var(--card-border);">
-                        <td style="padding: 0.5rem;">
-                            <strong>{{ $enr->application?->student?->full_name }}</strong>
-                            <div style="font-size: 0.75rem; color: var(--muted-stone);">{{ $enr->application?->student?->email }}</div>
-                        </td>
-                        <td style="padding: 0.5rem;">
-                            المرحلة {{ $enr->currentStage?->stage_number }}: {{ $enr->currentStage?->title }}
-                        </td>
-                        <td style="padding: 0.5rem; text-align: center; font-weight: 800;">{{ $enr->cached_total_points }}</td>
-                        <td style="padding: 0.5rem; text-align: center;">🔥 {{ $enr->current_streak_days }}</td>
-                        <td style="padding: 0.5rem; text-align: center;">🛡️ {{ $enr->shields_remaining_in_stage }}</td>
-                        <td style="padding: 0.5rem; text-align: center;">
-                            @if ($enr->academic_status === 'active')
-                                <span class="badge" style="background: #E8F5E9; color: #2E7D32;">نشط</span>
-                            @elseif ($enr->academic_status === 'at_risk')
-                                <span class="badge" style="background: #FFF3E0; color: #E65100;">مهدد</span>
-                            @elseif ($enr->academic_status === 'completed_graduated')
-                                <span class="badge" style="background: #EDE7F6; color: #4A148C;">متخرج 🎓</span>
-                            @elseif ($enr->academic_status === 'eliminated')
-                                <span class="badge" style="background: #FFEBEE; color: #C62828;">مستبعد</span>
-                            @endif
-                        </td>
-                        <td style="padding: 0.5rem; text-align: center;">
-                            @if ($eligibility && $eligibility['eligible'])
-                                <span class="badge" style="background: #E8F5E9; color: #2E7D32;">مستوفٍ للشروط ✓</span>
-                            @else
-                                <span class="badge" style="background: #FFEBEE; color: #C62828;">غير مستوفٍ</span>
-                            @endif
-                        </td>
-                        <td style="padding: 0.5rem;">
-                            <div style="display: flex; gap: 0.25rem; flex-wrap: wrap;">
-                                <!-- Stage Transition -->
-                                <form action="{{ route('admin.bootcamp.enrollments.stage-transition', $enr) }}" method="POST" style="display: inline-flex; gap: 0.25rem;">
-                                    @csrf
-                                    <input type="hidden" name="reason" value="قرار مرحلي من الإدارة">
-                                    <button type="submit" name="decision" value="passed" class="btn-secondary" style="font-size: 0.7rem; padding: 0.2rem 0.4rem; background: #2E7D32; color: #FFF;">تأهيل</button>
-                                    <button type="submit" name="decision" value="waived_with_plan" class="btn-secondary" style="font-size: 0.7rem; padding: 0.2rem 0.4rem; background: #E65100; color: #FFF;">استثناء</button>
-                                    <button type="submit" name="decision" value="failed_eliminated" class="btn-secondary" style="font-size: 0.7rem; padding: 0.2rem 0.4rem; background: #C62828; color: #FFF;" onclick="return confirm('تأكيد استبعاد الطالب؟');">استبعاد</button>
-                                </form>
-
-                                <!-- Issue Graduation Certificate -->
-                                @if ($enr->academic_status === 'completed_graduated')
-                                    <form action="{{ route('admin.bootcamp.enrollments.issue-certificate', $enr) }}" method="POST" style="display: inline;">
-                                        @csrf
-                                        <button type="submit" class="btn-cta" style="font-size: 0.7rem; padding: 0.2rem 0.5rem;">إصدار الشهادة 🎓</button>
-                                    </form>
-                                @endif
-                            </div>
-                        </td>
-                    </tr>
-                @endforeach
-            </tbody>
-        </table>
-    </div>
-</div>
-
 <!-- Curriculum Stages, Tasks & Sessions -->
-<div class="card">
+<div id="curriculum" class="card">
     <h3 style="font-size: 1.15rem; color: var(--text-earth-dark); margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center;">
-        <span>📚 مراحل المعسكر والمنهاج التدريبي ({{ $run->stages->count() }})</span>
+        <span><x-icon name="book" /> مراحل المعسكر والمنهاج التدريبي ({{ $run->stages->count() }})</span>
     </h3>
 
     <!-- Create Stage Form -->
@@ -295,7 +299,7 @@
                         @foreach ($stage->tasks as $t)
                             <div style="font-size: 0.8rem; border-bottom: 1px dashed var(--card-border); padding: 0.25rem 0;">
                                 <strong>{{ $t->title }}</strong> (أساسي: +{{ $t->base_points_reward }} | تحسين: +{{ $t->improvement_points_reward }})
-                                @if ($t->is_mandatory_stage_project) <span style="color: #C62828;">[مشروع إلزامي]</span> @endif
+                                @if ($t->is_mandatory_stage_project) <span style="color: var(--danger);">[مشروع إلزامي]</span> @endif
                             </div>
                         @endforeach
                         <!-- Add Task -->

@@ -25,8 +25,8 @@
         <!-- Bulk Reject -->
         <form action="{{ route('admin.runs.bulk-reject', $run) }}" method="POST" onsubmit="return confirm('هل أنت متأكد من تحويل جميع الطلبات التي ما زالت (قيد المراجعة) إلى (اعتذار/رفض)؟ لا يمكن التراجع عن هذا الإجراء.');">
             @csrf
-            <button type="submit" class="btn-secondary" style="color: #C62828; border-color: #EF9A9A;">
-                🚫 اعتذار جماعي للطلبات المتبقية ({{ $statusCounts['under_review'] }})
+            <button type="submit" class="btn-secondary" style="color: var(--danger); border-color: var(--danger-border);">
+                <x-icon name="alert" /> اعتذار جماعي للطلبات المتبقية ({{ $statusCounts['under_review'] }})
             </button>
         </form>
 
@@ -34,7 +34,7 @@
         <form action="{{ route('admin.runs.dispatch-notifications', $run) }}" method="POST" onsubmit="return confirm('هل ترغب في إرسال إشعارات القرارات (قبول / انتظار / اعتذار) فوراً عبر البريد والتيليجرام إلى جميع المتقدمين الذين لم تُرسل لهم إشعارات بعد؟');">
             @csrf
             <button type="submit" class="btn-cta">
-                ✉️ جدولة وإرسال إشعارات القرارات
+                <x-icon name="mail" /> جدولة وإرسال إشعارات القرارات
             </button>
         </form>
     </div>
@@ -43,19 +43,19 @@
 <!-- Status Filters Tabs -->
 @php $currentStatus = request('status', 'all'); @endphp
 <div style="display: flex; gap: 0.5rem; margin-bottom: 1.5rem; border-bottom: 2px solid var(--card-border); padding-bottom: 0.5rem; overflow-x: auto;">
-    <a href="{{ route('admin.runs.applications.index', $run) }}" class="btn-secondary" style="{{ $currentStatus === 'all' ? 'background: var(--accent-orange); color: #FFF; border-color: var(--accent-orange);' : '' }}">
+    <a href="{{ route('admin.runs.applications.index', $run) }}" class="btn-secondary" style="{{ $currentStatus === 'all' ? 'background: var(--accent-orange); color: var(--sand); border-color: var(--accent-orange);' : '' }}">
         الكل ({{ $statusCounts['all'] }})
     </a>
-    <a href="{{ route('admin.runs.applications.index', [$run, 'status' => 'under_review']) }}" class="btn-secondary" style="{{ $currentStatus === 'under_review' ? 'background: #1565C0; color: #FFF; border-color: #1565C0;' : '' }}">
+    <a href="{{ route('admin.runs.applications.index', [$run, 'status' => 'under_review']) }}" class="btn-secondary" style="{{ $currentStatus === 'under_review' ? 'background: var(--sand); color: var(--sand); border-color: var(--sand);' : '' }}">
         قيد الفرز ({{ $statusCounts['under_review'] }})
     </a>
-    <a href="{{ route('admin.runs.applications.index', [$run, 'status' => 'accepted']) }}" class="btn-secondary" style="{{ $currentStatus === 'accepted' ? 'background: #2E7D32; color: #FFF; border-color: #2E7D32;' : '' }}">
+    <a href="{{ route('admin.runs.applications.index', [$run, 'status' => 'accepted']) }}" class="btn-secondary" style="{{ $currentStatus === 'accepted' ? 'background: var(--success); color: var(--sand); border-color: var(--success);' : '' }}">
         المقبولون ({{ $statusCounts['accepted'] }})
     </a>
-    <a href="{{ route('admin.runs.applications.index', [$run, 'status' => 'waitlisted']) }}" class="btn-secondary" style="{{ $currentStatus === 'waitlisted' ? 'background: #E65100; color: #FFF; border-color: #E65100;' : '' }}">
+    <a href="{{ route('admin.runs.applications.index', [$run, 'status' => 'waitlisted']) }}" class="btn-secondary" style="{{ $currentStatus === 'waitlisted' ? 'background: var(--warning); color: var(--sand); border-color: var(--warning);' : '' }}">
         قائمة الانتظار ({{ $statusCounts['waitlisted'] }})
     </a>
-    <a href="{{ route('admin.runs.applications.index', [$run, 'status' => 'rejected']) }}" class="btn-secondary" style="{{ $currentStatus === 'rejected' ? 'background: #C62828; color: #FFF; border-color: #C62828;' : '' }}">
+    <a href="{{ route('admin.runs.applications.index', [$run, 'status' => 'rejected']) }}" class="btn-secondary" style="{{ $currentStatus === 'rejected' ? 'background: var(--danger); color: var(--sand); border-color: var(--danger);' : '' }}">
         المعتذر لهم ({{ $statusCounts['rejected'] }})
     </a>
 </div>
@@ -84,10 +84,10 @@
                                 {{ $app->student->full_name }}
                             </strong>
                             <div style="font-size: 0.8rem; color: var(--muted-stone);">
-                                📧 {{ $app->student->email }}
-                                <br>📱 {{ $app->student->phone ?? '—' }}
+                                <x-icon name="mail" /> {{ $app->student->email }}
+                                <br><x-icon name="globe" /> {{ $app->student->phone ?? '—' }}
                                 @if(!empty($app->applicant_snapshot_json['city']))
-                                    <br>📍 {{ $app->applicant_snapshot_json['city'] }}
+                                    <br><x-icon name="globe" /> {{ $app->applicant_snapshot_json['city'] }}
                                 @endif
                             </div>
                         </td>
@@ -96,7 +96,7 @@
                         <td style="max-width: 280px;">
                             <details style="cursor: pointer; font-size: 0.85rem;">
                                 <summary style="color: var(--accent-orange); font-weight: 700; user-select: none;">
-                                    📝 عرض الإجابات (الإصدار v{{ $app->formVersion?->version_number ?? '1' }})
+                                    <x-icon name="book" /> عرض الإجابات (الإصدار v{{ $app->formVersion?->version_number ?? '1' }})
                                 </summary>
                                 <div style="background: var(--bg-sand-light); border: 1px solid var(--card-border); border-radius: 6px; padding: 0.75rem; margin-top: 0.5rem; max-height: 200px; overflow-y: auto;">
                                     @php
@@ -143,14 +143,14 @@
                             @elseif($app->status === 'rejected')
                                 <span class="badge badge-rejected">معتذر له</span>
                             @else
-                                <span class="badge" style="background: #E0E0E0;">{{ $app->status }}</span>
+                                <span class="badge" style="background: var(--surface-3);">{{ $app->status }}</span>
                             @endif
                         </td>
 
                         <!-- Interview Confirmed -->
                         <td style="font-size: 0.85rem;">
                             @if($app->interview_confirmed)
-                                <span style="color: #2E7D32; font-weight: 700;">✅ أجرى المقابلة</span>
+                                <span style="color: var(--success); font-weight: 700;"><x-icon name="check" /> أجرى المقابلة</span>
                             @else
                                 <span style="color: var(--muted-stone);">لم تجرَ بعد</span>
                             @endif
@@ -161,11 +161,11 @@
                             @php $d = $latestDeliveries->get($app->id); @endphp
                             @if($d)
                                 @if($d->status === 'delivered')
-                                    <span style="color: #2E7D32; font-weight: 700;">✅ وصل ({{ $d->channel }})</span>
+                                    <span style="color: var(--success); font-weight: 700;"><x-icon name="check" /> وصل ({{ $d->channel }})</span>
                                 @elseif($d->status === 'sent')
-                                    <span style="color: #1565C0;">قيد الإرسال</span>
+                                    <span style="color: var(--sand);">قيد الإرسال</span>
                                 @elseif(str_starts_with($d->status, 'failed'))
-                                    <span style="color: #C62828; font-weight: 700;">❌ تعثر الإرسال</span>
+                                    <span style="color: var(--danger); font-weight: 700;"><x-icon name="close" /> تعثر الإرسال</span>
                                 @else
                                     <span style="color: var(--muted-stone);">{{ $d->status }}</span>
                                 @endif
@@ -178,14 +178,14 @@
                         <td style="font-size: 0.8rem;">
                             <div>
                                 @if($app->attendance_status === 'confirmed_present')
-                                    <span style="color: #2E7D32; font-weight: 700;">✅ حاضر ({{ $app->attendance_confirmed_at?->format('m-d') }})</span>
+                                    <span style="color: var(--success); font-weight: 700;"><x-icon name="check" /> حاضر ({{ $app->attendance_confirmed_at?->format('m-d') }})</span>
                                 @else
                                     <span style="color: var(--muted-stone);">غير مسجل حضور</span>
                                 @endif
                             </div>
                             <div>
                                 @if($app->joined_telegram_group_at)
-                                    <span style="color: #0288D1; font-weight: 700;">✈️ منضم لتيليجرام</span>
+                                    <span style="color: var(--sand); font-weight: 700;"><x-icon name="arrow" /> منضم لتيليجرام</span>
                                 @else
                                     <span style="color: var(--muted-stone);">لم ينضم</span>
                                 @endif
@@ -201,7 +201,7 @@
                                     <button type="submit" name="status" value="accepted" class="btn-success" style="padding: 0.3rem 0.5rem; font-size: 0.75rem;">
                                         قبول
                                     </button>
-                                    <button type="submit" name="status" value="waitlisted" class="btn-secondary" style="padding: 0.3rem 0.5rem; font-size: 0.75rem; color: #E65100;">
+                                    <button type="submit" name="status" value="waitlisted" class="btn-secondary" style="padding: 0.3rem 0.5rem; font-size: 0.75rem; color: var(--warning);">
                                         انتظار
                                     </button>
                                     <button type="submit" name="status" value="rejected" class="btn-danger" style="padding: 0.3rem 0.5rem; font-size: 0.75rem;">

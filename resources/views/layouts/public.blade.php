@@ -1,28 +1,30 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+    <meta name="color-scheme" content="dark">
+    <meta name="theme-color" content="#100D0C">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'منصة بنيان — تمكين الكفاءات الرقمية')</title>
 
-    <!-- Google Font: Tajawal -->
+    <!-- Google Font: Alexandria -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@300;400;500;700;800;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
     <style>
         :root {
-            --bg-sand: #F4EAD5;
-            --bg-sand-light: #FAF5EB;
-            --text-earth: #5D4037;
-            --text-earth-dark: #3E2723;
-            --muted-stone: #8D6E63;
-            --muted-stone-light: #D7CCC8;
+            --bg-sand: var(--bg);
+            --bg-sand-light: var(--surface-1);
+            --text-earth: var(--sand);
+            --text-earth-dark: var(--sand);
+            --muted-stone: var(--secondary-text);
+            --muted-stone-light: var(--secondary-text);
             --accent-orange: #D35400;
-            --accent-orange-hover: #BA4A00;
-            --card-bg: #FFFFFF;
-            --card-border: #E8DCC4;
+            --accent-orange-hover: var(--orange-hover);
+            --card-bg: var(--surface-2);
+            --card-border: var(--border);
             --shadow-subtle: 0 4px 20px -2px rgba(93, 64, 55, 0.08);
             --shadow-hover: 0 10px 25px -4px rgba(211, 84, 0, 0.15);
         }
@@ -39,7 +41,7 @@
         }
 
         body {
-            font-family: 'Tajawal', sans-serif;
+            font-family: 'Alexandria', sans-serif;
             background-color: var(--bg-sand);
             color: var(--text-earth);
             line-height: 1.6;
@@ -56,7 +58,7 @@
 
         /* Navbar */
         .navbar {
-            background-color: rgba(255, 255, 255, 0.95);
+            background-color: var(--surface-1);
             backdrop-filter: blur(8px);
             border-bottom: 2px solid var(--card-border);
             position: sticky;
@@ -89,7 +91,7 @@
 
         .brand-badge {
             background-color: var(--accent-orange);
-            color: #FFFFFF;
+            color: var(--surface-2);
             padding: 0.2rem 0.6rem;
             border-radius: 6px;
             font-size: 0.85rem;
@@ -110,7 +112,7 @@
 
         .btn-cta {
             background-color: var(--accent-orange);
-            color: #FFFFFF !important;
+            color: var(--surface-2) !important;
             padding: 0.6rem 1.4rem;
             border-radius: 8px;
             font-weight: 700;
@@ -145,7 +147,7 @@
 
         .btn-secondary:hover {
             background-color: var(--text-earth);
-            color: #FFFFFF;
+            color: var(--surface-2);
         }
 
         /* Flash Alerts */
@@ -160,21 +162,21 @@
         }
 
         .alert-success {
-            background-color: #E8F5E9;
-            color: #2E7D32;
-            border: 1px solid #A5D6A7;
+            background-color: var(--success-bg);
+            color: var(--success);
+            border: 1px solid var(--success-border);
         }
 
         .alert-error {
-            background-color: #FFEBEE;
-            color: #C62828;
-            border: 1px solid #EF9A9A;
+            background-color: var(--danger-bg);
+            color: var(--danger);
+            border: 1px solid var(--danger-border);
         }
 
         .alert-info {
-            background-color: #E3F2FD;
-            color: #1565C0;
-            border: 1px solid #90CAF9;
+            background-color: var(--surface-3);
+            color: var(--sand);
+            border: 1px solid var(--border);
         }
 
         /* Main Content */
@@ -232,19 +234,22 @@
         }
     </style>
     @stack('styles')
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body>
+    <a class="skip-link" href="#main-content">انتقل إلى المحتوى</a>
     <!-- Top Navigation -->
     <header class="navbar">
         <div class="container nav-content">
             <a href="{{ route('public.home') }}" class="brand-logo">
-                <span>بنيان</span>
-                <span class="brand-badge">Bunyan</span>
+                <x-icon name="layers" class="brand-mark" /><span>بنيان</span>
+                <span class="brand-badge" lang="en" dir="ltr">BUNYAN</span>
             </a>
 
-            <nav>
+            <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="public-navigation" data-menu-toggle="public-navigation">القائمة <x-icon name="menu" /></button>
+            <nav class="public-nav" id="public-navigation" aria-label="التنقل الرئيسي">
                 <ul class="nav-links">
-                    <li><a href="{{ route('public.home') }}">الرئيسية</a></li>
+                    <li><a href="{{ route('public.certificates.index') }}" @if(request()->routeIs('public.certificates.*')) aria-current="page" @endif>التحقق من الشهادات</a></li>
                     <li><a href="{{ route('public.home') }}#programs">البرامج والمعسكرات</a></li>
                     <li><a href="{{ route('public.home') }}#archive">أرشيف الورش</a></li>
                     <li><a href="{{ route('public.home') }}#inquiries">انضم كشريك أو مرشد</a></li>
@@ -253,25 +258,25 @@
 
             <div>
                 <a href="{{ route('public.home') }}#programs" class="btn-cta">
-                    تصفح الفرص المتاحة
+                    استكشف البرامج
                 </a>
             </div>
         </div>
     </header>
 
     <!-- Page Content -->
-    <main>
+    <main class="public-main" id="main-content" tabindex="-1">
         <div class="container">
             @if(session('success_message') || session('status'))
                 <div class="alert alert-success">
-                    <span>✅</span>
+                    <span><x-icon name="check" /></span>
                     <span>{{ session('success_message') ?? session('status') }}</span>
                 </div>
             @endif
 
             @if(session('error') || $errors->any())
                 <div class="alert alert-error">
-                    <span>⚠️</span>
+                    <span><x-icon name="alert" /></span>
                     <div>
                         @if(session('error'))
                             <div>{{ session('error') }}</div>
@@ -292,13 +297,13 @@
         <div class="container">
             <div class="footer-content">
                 <div>
-                    <h3 style="font-size: 1.4rem; margin-bottom: 0.75rem; color: #FFFFFF;">منصة بنيان</h3>
+                    <h3 style="font-size: 1.4rem; margin-bottom: 0.75rem; color: var(--surface-2);">منصة بنيان</h3>
                     <p style="color: var(--muted-stone-light); font-size: 0.95rem; max-width: 480px;">
                         مبادرة تقنية مجتمعية متخصصة في تأهيل الكفاءات البرمجية عبر معسكرات مكثفة وورش عمل تطبيقية تفاعلية بإشراف نخبة من الخبراء والمرشدين.
                     </p>
                 </div>
                 <div>
-                    <h4 style="color: #FFFFFF; margin-bottom: 0.75rem;">روابط سريعة</h4>
+                    <h4 style="color: var(--surface-2); margin-bottom: 0.75rem;">روابط سريعة</h4>
                     <ul style="list-style: none; display: flex; flex-direction: column; gap: 0.5rem; font-size: 0.9rem;">
                         <li><a href="{{ route('public.home') }}#programs">دليل المعسكرات</a></li>
                         <li><a href="{{ route('public.home') }}#archive">التسجيلات والورش</a></li>
@@ -306,13 +311,13 @@
                     </ul>
                 </div>
                 <div>
-                    <h4 style="color: #FFFFFF; margin-bottom: 0.75rem;">التحقق والتوثيق</h4>
+                    <h4 style="color: var(--surface-2); margin-bottom: 0.75rem;">التحقق والتوثيق</h4>
                     <p style="color: var(--muted-stone-light); font-size: 0.9rem; margin-bottom: 0.75rem;">
                         يمكنك التحقق الفوري من صحة وموثوقية أي وثيقة صادرة عن بنيان.
                     </p>
                     <form action="{{ route('public.certificates.index') }}" method="GET" style="display: flex; gap: 0.5rem; margin-bottom: 0.5rem;">
-                        <input type="text" name="code" placeholder="رمز الشهادة..." required style="padding: 0.4rem 0.6rem; border-radius: 6px; border: 1px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.1); color: #fff; font-size: 0.85rem; width: 150px; font-family: monospace;">
-                        <button type="submit" style="background: var(--accent-orange); color: #fff; border: none; border-radius: 6px; padding: 0.4rem 0.75rem; font-weight: 700; cursor: pointer; font-size: 0.85rem;">فحص &larr;</button>
+                        <input type="text" name="code" aria-label="رمز الشهادة للتحقق السريع" placeholder="رمز الشهادة..." required style="padding: 0.4rem 0.6rem; border-radius: 6px; border: 1px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.1); color: var(--sand); font-size: 0.85rem; width: 150px; font-family: monospace;">
+                        <button type="submit" class="btn-cta" style="background: var(--accent-orange); color: var(--sand); border: none; border-radius: 6px; padding: 0.4rem 0.75rem; font-weight: 700; cursor: pointer; font-size: 0.85rem;">فحص &larr;</button>
                     </form>
                     <a href="{{ route('public.certificates.index') }}" style="color: var(--muted-stone-light); font-size: 0.8rem; text-decoration: underline;">
                         بوابة التحقق من الشهادات
@@ -331,7 +336,7 @@
         bottom: 2rem;
         left: 2rem;
         background: var(--accent-orange);
-        color: #FFFFFF;
+        color: var(--surface-2);
         width: 44px;
         height: 44px;
         border-radius: 50%;
@@ -374,7 +379,7 @@
                     const target = getTargetElement(targetSelector);
                     if (target) {
                         target.scrollIntoView({
-                            behavior: 'smooth',
+                            behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
                             block: 'start'
                         });
                         if (updateHash) {
@@ -387,7 +392,7 @@
                 // If target is top or empty or not found on home page, scroll to top smoothly
                 window.scrollTo({
                     top: 0,
-                    behavior: 'smooth'
+                    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
                 });
                 if (updateHash) {
                     history.pushState(null, null, window.location.pathname + window.location.search);
@@ -440,7 +445,7 @@
                     const target = getTargetElement(window.location.hash);
                     if (target) {
                         target.scrollIntoView({
-                            behavior: 'smooth',
+                            behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
                             block: 'start'
                         });
                         return;
@@ -449,7 +454,7 @@
                 // No hash or target not found -> smooth scroll to top
                 window.scrollTo({
                     top: 0,
-                    behavior: 'smooth'
+                    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
                 });
             });
 
@@ -459,7 +464,7 @@
                     const target = getTargetElement(window.location.hash);
                     if (target) {
                         target.scrollIntoView({
-                            behavior: 'smooth',
+                            behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
                             block: 'start'
                         });
                     }
@@ -485,5 +490,6 @@
     </script>
 
     @stack('scripts')
+    <script type="application/json" id="form-errors">@json($errors->messages())</script>
 </body>
 </html>

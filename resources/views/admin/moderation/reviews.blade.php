@@ -8,10 +8,10 @@
     <div style="padding: 1.25rem; border-bottom: 1px solid var(--card-border); display: flex; justify-content: space-between; align-items: center;">
         <h2 class="card-title" style="margin-bottom: 0;">سجل التقييمات ({{ $reviews->total() }})</h2>
         <div style="display: flex; gap: 0.5rem;">
-            <a href="{{ route('admin.reviews.index') }}" class="btn-secondary" style="{{ !request('status') ? 'background: var(--accent-orange); color: #FFF;' : '' }}">الكل</a>
-            <a href="{{ route('admin.reviews.index', ['status' => 'pending']) }}" class="btn-secondary" style="{{ request('status') === 'pending' ? 'background: #E65100; color: #FFF;' : '' }}">قيد المراجعة</a>
-            <a href="{{ route('admin.reviews.index', ['status' => 'approved']) }}" class="btn-secondary" style="{{ request('status') === 'approved' ? 'background: #2E7D32; color: #FFF;' : '' }}">المعتمدة</a>
-            <a href="{{ route('admin.reviews.index', ['status' => 'rejected']) }}" class="btn-secondary" style="{{ request('status') === 'rejected' ? 'background: #C62828; color: #FFF;' : '' }}">المرفوضة</a>
+            <a href="{{ route('admin.reviews.index') }}" class="btn-secondary" style="{{ !request('status') ? 'background: var(--accent-orange); color: var(--sand);' : '' }}">الكل</a>
+            <a href="{{ route('admin.reviews.index', ['status' => 'pending']) }}" class="btn-secondary" style="{{ request('status') === 'pending' ? 'background: var(--warning); color: var(--sand);' : '' }}">قيد المراجعة</a>
+            <a href="{{ route('admin.reviews.index', ['status' => 'approved']) }}" class="btn-secondary" style="{{ request('status') === 'approved' ? 'background: var(--success); color: var(--sand);' : '' }}">المعتمدة</a>
+            <a href="{{ route('admin.reviews.index', ['status' => 'rejected']) }}" class="btn-secondary" style="{{ request('status') === 'rejected' ? 'background: var(--danger); color: var(--sand);' : '' }}">المرفوضة</a>
         </div>
     </div>
 
@@ -41,7 +41,7 @@
                         </td>
 
                         <td style="white-space: nowrap;">
-                            <span style="color: #F57F17; font-size: 1rem; font-weight: 800;">
+                            <span style="color: var(--warning); font-size: 1rem; font-weight: 800;">
                                 {{ str_repeat('★', $rev->rating) }}{{ str_repeat('☆', 5 - $rev->rating) }}
                             </span>
                             <span style="font-size: 0.8rem; color: var(--muted-stone);">({{ $rev->rating }}/5)</span>
@@ -61,14 +61,14 @@
                             @elseif($rev->moderation_status === 'rejected')
                                 <span class="badge badge-rejected">مرفوض</span>
                             @else
-                                <span class="badge" style="background: #E0E0E0; color: #616161;">مخفي</span>
+                                <span class="badge" style="background: var(--surface-3); color: var(--secondary-text);">مخفي</span>
                             @endif
                         </td>
 
                         <td>
                             @if($rev->is_featured_on_home)
-                                <span class="badge" style="background: #FFF8E1; color: #F57F17; border: 1px solid #FFE082;">
-                                    ⭐ يظهر بالرئيسية
+                                <span class="badge" style="background: var(--warning-bg); color: var(--warning); border: 1px solid var(--warning);">
+                                    <x-icon name="star" /> يظهر بالرئيسية
                                 </span>
                             @else
                                 <span style="font-size: 0.8rem; color: var(--muted-stone);">لا</span>
@@ -91,7 +91,7 @@
                                     </button>
                                 </div>
                                 <label style="font-size: 0.75rem; display: flex; align-items: center; gap: 0.35rem; cursor: pointer; color: var(--text-earth-dark);">
-                                    <input type="checkbox" name="is_featured_on_home" value="1" {{ $rev->is_featured_on_home ? 'checked' : '' }} onchange="this.form.submit()">
+                                    <input type="checkbox" name="is_featured_on_home" value="1" {{ $rev->is_featured_on_home ? 'checked' : '' }}>
                                     تثبيت في بطاقات الصفحة الرئيسية
                                 </label>
                             </form>

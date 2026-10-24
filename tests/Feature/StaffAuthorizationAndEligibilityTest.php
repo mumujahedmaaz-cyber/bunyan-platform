@@ -170,6 +170,41 @@ class StaffAuthorizationAndEligibilityTest extends TestCase
         ]);
     }
 
+    public function test_certificate_directory_displays_active_status_and_filters_records(): void
+    {
+        $this->actingAs($this->superAdmin)
+            ->get('/admin/certificates?status=active')
+            ->assertOk()
+            ->assertSee($this->certificate->verification_code)
+            ->assertSee('سارية وموثقة')
+            ->assertDontSee('إعادة إصدار شهادة جديدة');
+
+        $this->get('/admin/certificates?status=revoked')
+            ->assertOk()
+            ->assertDontSee($this->certificate->verification_code);
+
+        $this->certificate->update([
+            'status' => 'revoked',
+            'revoked_by' => $this->superAdmin->id,
+            'revoked_at' => now(),
+            'revocation_reason' => 'تصحيح شهادة اختبار',
+        ]);
+
+        $this->get('/admin/certificates?status=revoked')
+            ->assertOk()
+            ->assertSee($this->certificate->verification_code)
+            ->assertSee('مبطلة وملغاة')
+            ->assertSee('إعادة إصدار شهادة جديدة');
+
+        $this->get('/admin/certificates?status=active')
+            ->assertOk()
+            ->assertDontSee($this->certificate->verification_code);
+
+        $this->get('/admin/certificates?status=unknown')
+            ->assertOk()
+            ->assertSee($this->certificate->verification_code);
+    }
+
     /**
      * Test AUDIT-002: Deny-by-default role authorization on direct HTTP requests
      */

@@ -8,11 +8,11 @@
     <div style="padding: 1.25rem; border-bottom: 1px solid var(--card-border); display: flex; justify-content: space-between; align-items: center;">
         <h2 class="card-title" style="margin-bottom: 0;">سجل طلبات التواصل ({{ $inquiries->total() }})</h2>
         <div style="display: flex; gap: 0.5rem;">
-            <a href="{{ route('admin.inquiries.index') }}" class="btn-secondary" style="{{ !request('status') ? 'background: var(--accent-orange); color: #FFF;' : '' }}">الكل</a>
-            <a href="{{ route('admin.inquiries.index', ['status' => 'new']) }}" class="btn-secondary" style="{{ request('status') === 'new' ? 'background: #1565C0; color: #FFF;' : '' }}">جديد</a>
-            <a href="{{ route('admin.inquiries.index', ['status' => 'under_review']) }}" class="btn-secondary" style="{{ request('status') === 'under_review' ? 'background: #E65100; color: #FFF;' : '' }}">قيد المراجعة</a>
-            <a href="{{ route('admin.inquiries.index', ['status' => 'contacted']) }}" class="btn-secondary" style="{{ request('status') === 'contacted' ? 'background: #00838F; color: #FFF;' : '' }}">تم التواصل</a>
-            <a href="{{ route('admin.inquiries.index', ['status' => 'accepted_onboarded']) }}" class="btn-secondary" style="{{ request('status') === 'accepted_onboarded' ? 'background: #2E7D32; color: #FFF;' : '' }}">تم القبول</a>
+            <a href="{{ route('admin.inquiries.index') }}" class="btn-secondary" style="{{ !request('status') ? 'background: var(--accent-orange); color: var(--sand);' : '' }}">الكل</a>
+            <a href="{{ route('admin.inquiries.index', ['status' => 'new']) }}" class="btn-secondary" style="{{ request('status') === 'new' ? 'background: var(--sand); color: var(--sand);' : '' }}">جديد</a>
+            <a href="{{ route('admin.inquiries.index', ['status' => 'under_review']) }}" class="btn-secondary" style="{{ request('status') === 'under_review' ? 'background: var(--warning); color: var(--sand);' : '' }}">قيد المراجعة</a>
+            <a href="{{ route('admin.inquiries.index', ['status' => 'contacted']) }}" class="btn-secondary" style="{{ request('status') === 'contacted' ? 'background: var(--sand); color: var(--sand);' : '' }}">تم التواصل</a>
+            <a href="{{ route('admin.inquiries.index', ['status' => 'accepted_onboarded']) }}" class="btn-secondary" style="{{ request('status') === 'accepted_onboarded' ? 'background: var(--success); color: var(--sand);' : '' }}">تم القبول</a>
         </div>
     </div>
 
@@ -34,13 +34,13 @@
                         <td>
                             <strong style="color: var(--text-earth-dark); display: block;">{{ $inq->full_name }}</strong>
                             @if($inq->inquiry_type === 'volunteer')
-                                <span class="badge" style="background: #E8F5E9; color: #2E7D32;">تطوع وإشراف</span>
+                                <span class="badge" style="background: var(--success-bg); color: var(--success);">تطوع وإشراف</span>
                             @elseif($inq->inquiry_type === 'mentor')
-                                <span class="badge" style="background: #E3F2FD; color: #1565C0;">إرشاد وتدريب</span>
+                                <span class="badge" style="background: var(--surface-3); color: var(--sand);">إرشاد وتدريب</span>
                             @elseif($inq->inquiry_type === 'sponsor' || $inq->inquiry_type === 'partner')
-                                <span class="badge" style="background: #FFF8E1; color: #F57F17;">رعاية وشراكة</span>
+                                <span class="badge" style="background: var(--warning-bg); color: var(--warning);">رعاية وشراكة</span>
                             @else
-                                <span class="badge" style="background: #F5F5F5; color: #616161;">عام</span>
+                                <span class="badge" style="background: var(--surface-3); color: var(--secondary-text);">عام</span>
                             @endif
                             <div style="font-size: 0.75rem; color: var(--muted-stone); margin-top: 0.25rem;">
                                 {{ $inq->created_at->format('Y-m-d H:i') }}
@@ -48,10 +48,10 @@
                         </td>
 
                         <td style="font-size: 0.85rem;">
-                            <div>📧 {{ $inq->email }}</div>
-                            <div>📱 {{ $inq->phone_or_telegram ?? '—' }}</div>
+                            <div><x-icon name="mail" /> {{ $inq->email }}</div>
+                            <div><x-icon name="globe" /> {{ $inq->phone_or_telegram ?? '—' }}</div>
                             @if($inq->organization_name)
-                                <div style="color: var(--muted-stone); font-size: 0.8rem;">🏢 {{ $inq->organization_name }}</div>
+                                <div style="color: var(--muted-stone); font-size: 0.8rem;"><x-icon name="layers" /> {{ $inq->organization_name }}</div>
                             @endif
                         </td>
 
@@ -67,13 +67,13 @@
                             @elseif($inq->status === 'under_review')
                                 <span class="badge badge-waitlisted">قيد المراجعة</span>
                             @elseif($inq->status === 'contacted')
-                                <span class="badge" style="background: #E0F2F1; color: #00695C;">تم التواصل</span>
+                                <span class="badge" style="background: var(--surface-3); color: var(--sand);">تم التواصل</span>
                             @elseif($inq->status === 'accepted_onboarded')
                                 <span class="badge badge-accepted">تم القبول والضم</span>
                             @elseif($inq->status === 'declined')
                                 <span class="badge badge-rejected">اعتذار</span>
                             @else
-                                <span class="badge" style="background: #ECEFF1; color: #455A64;">مؤرشف</span>
+                                <span class="badge" style="background: var(--surface-3); color: var(--secondary-text);">مؤرشف</span>
                             @endif
                         </td>
 

@@ -3,20 +3,22 @@
 @section('title', 'النظرة العامة والمؤشرات — لوحة تحكم بنيان')
 @section('header_title', 'النظرة العامة ومؤشرات الأثر')
 
+@section('page_description', 'راقب سلامة الأتمتة أولًا، ثم راجع المؤشرات المنشورة للمجتمع وحدّثها عند الحاجة.')
+
 @section('content')
 <!-- Outbox & System Health Summary -->
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1.25rem; margin-bottom: 2rem;">
-    <div class="card" style="margin-bottom: 0; border-right: 4px solid #1565C0;">
+<div class="operations-metrics" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1.25rem; margin-bottom: 2rem;">
+    <div class="card" style="margin-bottom: 0; border-right: 4px solid var(--sand);">
         <small style="color: var(--muted-stone); font-weight: 700;">طابور الأتمتة (Outbox المعلق)</small>
-        <div style="font-size: 2rem; font-weight: 900; color: #1565C0;">{{ $outboxSummary['pending'] }}</div>
+        <div style="font-size: 2rem; font-weight: 900; color: var(--sand);">{{ $outboxSummary['pending'] }}</div>
     </div>
-    <div class="card" style="margin-bottom: 0; border-right: 4px solid #E65100;">
+    <div class="card" style="margin-bottom: 0; border-right: 4px solid var(--warning);">
         <small style="color: var(--muted-stone); font-weight: 700;">مهام قيد المعالجة (Processing)</small>
-        <div style="font-size: 2rem; font-weight: 900; color: #E65100;">{{ $outboxSummary['processing'] }}</div>
+        <div style="font-size: 2rem; font-weight: 900; color: var(--warning);">{{ $outboxSummary['processing'] }}</div>
     </div>
-    <div class="card" style="margin-bottom: 0; border-right: 4px solid #C62828;">
+    <div class="card" style="margin-bottom: 0; border-right: 4px solid var(--danger);">
         <small style="color: var(--muted-stone); font-weight: 700;">أحداث فاشلة نهائياً (Failed Permanent)</small>
-        <div style="font-size: 2rem; font-weight: 900; color: #C62828;">{{ $outboxSummary['failed_permanent'] }}</div>
+        <div style="font-size: 2rem; font-weight: 900; color: var(--danger);">{{ $outboxSummary['failed_permanent'] }}</div>
     </div>
     <div class="card" style="margin-bottom: 0; border-right: 4px solid #D35400;">
         <small style="color: var(--muted-stone); font-weight: 700;">إشعارات فشلت أو تتطلب مراجعة</small>
@@ -38,7 +40,7 @@
         <form action="{{ route('admin.metrics.recalculate') }}" method="POST">
             @csrf
             <button type="submit" class="btn-cta">
-                🔄 إعادة احتساب المؤشرات الحية الآن
+                <x-icon name="refresh" /> إعادة احتساب المؤشرات الحية الآن
             </button>
         </form>
     </div>
@@ -62,18 +64,18 @@
                     <tr>
                         <td>
                             <div style="display: flex; align-items: center; gap: 0.65rem;">
-                                <span style="display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 8px; background: rgba(224, 86, 36, 0.08); color: var(--accent-orange); font-size: 1.1rem; flex-shrink: 0;">
+                                <span style="display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; color: var(--accent-orange); font-size: 1.1rem; flex-shrink: 0;">
                                     @switch($metric->metric_key)
-                                        @case('page_views_total') 👁️ @break
-                                        @case('total_applications_submitted') 📝 @break
-                                        @case('unique_applicants_count') 👥 @break
-                                        @case('total_accepted_seats') 🎓 @break
-                                        @case('unique_beneficiaries_count') 🌟 @break
-                                        @case('bootcamp_graduates_count') 🏆 @break
-                                        @case('verified_workshop_attendances') 🎟️ @break
-                                        @case('completed_bootcamp_runs') 🚀 @break
-                                        @case('completed_workshop_runs') 💡 @break
-                                        @default 📊
+                                        @case('page_views_total') <x-icon name="search" /> @break
+                                        @case('total_applications_submitted') <x-icon name="book" /> @break
+                                        @case('unique_applicants_count') <x-icon name="users" /> @break
+                                        @case('total_accepted_seats') <x-icon name="award" /> @break
+                                        @case('unique_beneficiaries_count') <x-icon name="star" /> @break
+                                        @case('bootcamp_graduates_count') <x-icon name="award" /> @break
+                                        @case('verified_workshop_attendances') <x-icon name="award" /> @break
+                                        @case('completed_bootcamp_runs') <x-icon name="layers" /> @break
+                                        @case('completed_workshop_runs') <x-icon name="layers" /> @break
+                                        @default <x-icon name="chart" />
                                     @endswitch
                                 </span>
                                 <strong style="font-weight: 700; color: var(--text-earth-dark); font-size: 0.95rem;">
@@ -96,8 +98,8 @@
                         </td>
                         <td>
                             <select form="metric-form-{{ $metric->id }}" name="is_visible_on_home" class="form-control" style="padding: 0.35rem 0.5rem; font-size: 0.85rem;">
-                                <option value="1" {{ $metric->is_visible_on_home ? 'selected' : '' }}>ظاهر ✅</option>
-                                <option value="0" {{ ! $metric->is_visible_on_home ? 'selected' : '' }}>مخفي ❌</option>
+                                <option value="1" {{ $metric->is_visible_on_home ? 'selected' : '' }}>ظاهر </option>
+                                <option value="0" {{ ! $metric->is_visible_on_home ? 'selected' : '' }}>مخفي </option>
                             </select>
                         </td>
                         <td>

@@ -141,7 +141,9 @@ class AdminScreeningRoomController extends Controller
                 issuedByUserId: (int) Auth::id(),
             );
         } catch (\RuntimeException $e) {
-            return back()->withErrors(['certificate_error' => $e->getMessage()]);
+            report($e);
+
+            return back()->withErrors(['certificate_error' => 'تعذر إصدار الشهادة. تحقق من توثيق الحضور وحالة الشهادة الحالية، ثم حاول مجددًا.']);
         }
 
         return back()->with('success_message', "تم إصدار الشهادة الموثقة بنجاح برمز: {$cert->verification_code}");

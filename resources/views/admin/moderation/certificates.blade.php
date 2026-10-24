@@ -8,9 +8,9 @@
     <div style="padding: 1.25rem; border-bottom: 1px solid var(--card-border); display: flex; justify-content: space-between; align-items: center;">
         <h2 class="card-title" style="margin-bottom: 0;">سجل الشهادات الرقمية الصادرة ({{ $certificates->total() }})</h2>
         <div style="display: flex; gap: 0.5rem;">
-            <a href="{{ route('admin.certificates.index') }}" class="btn-secondary" style="{{ !request('status') ? 'background: var(--accent-orange); color: #FFF;' : '' }}">الكل</a>
-            <a href="{{ route('admin.certificates.index', ['status' => 'issued']) }}" class="btn-secondary" style="{{ request('status') === 'issued' ? 'background: #2E7D32; color: #FFF;' : '' }}">سارية المفعول</a>
-            <a href="{{ route('admin.certificates.index', ['status' => 'revoked']) }}" class="btn-secondary" style="{{ request('status') === 'revoked' ? 'background: #C62828; color: #FFF;' : '' }}">المبطلة</a>
+            <a href="{{ route('admin.certificates.index') }}" class="btn-secondary" style="{{ !request('status') ? 'background: var(--accent-orange); color: var(--sand);' : '' }}">الكل</a>
+            <a href="{{ route('admin.certificates.index', ['status' => 'active']) }}" class="btn-secondary" style="{{ request('status') === 'active' ? 'background: var(--success); color: var(--sand);' : '' }}">سارية المفعول</a>
+            <a href="{{ route('admin.certificates.index', ['status' => 'revoked']) }}" class="btn-secondary" style="{{ request('status') === 'revoked' ? 'background: var(--danger); color: var(--sand);' : '' }}">المبطلة</a>
         </div>
     </div>
 
@@ -35,8 +35,8 @@
                                 {{ $cert->verification_code }}
                             </code>
                             <div style="margin-top: 0.35rem;">
-                                <a href="{{ route('public.certificates.verify', ['verificationCode' => $cert->verification_code]) }}" target="_blank" style="font-size: 0.75rem; color: #1565C0; text-decoration: underline;">
-                                    🔍 معاينة صفحة التحقق &rarr;
+                                <a href="{{ route('public.certificates.verify', ['verificationCode' => $cert->verification_code]) }}" target="_blank" style="font-size: 0.75rem; color: var(--sand); text-decoration: underline;">
+                                    <x-icon name="search" /> معاينة صفحة التحقق &rarr;
                                 </a>
                             </div>
                         </td>
@@ -56,7 +56,7 @@
                         </td>
 
                         <td>
-                            @if($cert->status === 'issued')
+                            @if($cert->status === 'active')
                                 <span class="badge badge-accepted">سارية وموثقة</span>
                             @else
                                 <span class="badge badge-revoked">مبطلة وملغاة</span>
@@ -65,8 +65,8 @@
 
                         <td style="max-width: 250px; font-size: 0.8rem;">
                             @if($cert->revocation_reason)
-                                <div style="color: #C62828;">
-                                    ⚠️ {{ $cert->revocation_reason }}
+                                <div style="color: var(--danger);">
+                                    <x-icon name="alert" /> {{ $cert->revocation_reason }}
                                     <div style="font-size: 0.75rem; color: var(--muted-stone);">بتاريخ: {{ $cert->revoked_at?->format('Y-m-d') }}</div>
                                 </div>
                             @else
@@ -75,12 +75,12 @@
                         </td>
 
                         <td>
-                            @if($cert->status === 'issued')
+                            @if($cert->status === 'active')
                                 <details style="cursor: pointer;">
                                     <summary class="btn-danger" style="display: inline-block; font-size: 0.75rem; padding: 0.25rem 0.5rem; user-select: none;">
                                         إبطال الشهادة
                                     </summary>
-                                    <form action="{{ route('admin.certificates.revoke', $cert) }}" method="POST" style="margin-top: 0.5rem; background: var(--bg-sand-light); border: 1px solid #EF9A9A; padding: 0.5rem; border-radius: 6px;">
+                                    <form action="{{ route('admin.certificates.revoke', $cert) }}" method="POST" style="margin-top: 0.5rem; background: var(--bg-sand-light); border: 1px solid var(--danger-border); padding: 0.5rem; border-radius: 6px;">
                                         @csrf
                                         <label style="font-size: 0.75rem; font-weight: 700; display: block; margin-bottom: 0.25rem;">سبب الإبطال الإلزامي *</label>
                                         <textarea name="revocation_reason" class="form-control" rows="2" required placeholder="اذكر سبب الإلغاء القانوني أو الأكاديمي..." style="font-size: 0.75rem; margin-bottom: 0.35rem;"></textarea>
@@ -93,7 +93,7 @@
                                 <form action="{{ route('admin.certificates.reissue', $cert) }}" method="POST" onsubmit="return confirm('هل تريد إعادة إصدار شهادة بديلة لهذا الطالب؟ ستتولد شهادة بكود فريد جديد.');">
                                     @csrf
                                     <button type="submit" class="btn-secondary" style="font-size: 0.75rem; padding: 0.25rem 0.5rem;">
-                                        🔄 إعادة إصدار شهادة جديدة
+                                        <x-icon name="refresh" /> إعادة إصدار شهادة جديدة
                                     </button>
                                 </form>
                             @endif

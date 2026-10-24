@@ -5,7 +5,7 @@
 @push('styles')
 <style>
     .run-header-card {
-        background: #FFFFFF;
+        background: var(--surface-2);
         border: 2px solid var(--card-border);
         border-radius: 20px;
         padding: 2.5rem;
@@ -37,7 +37,7 @@
         font-size: 1.05rem;
     }
     .form-card {
-        background: #FFFFFF;
+        background: var(--surface-2);
         border: 2px solid var(--card-border);
         border-radius: 18px;
         padding: 2.5rem;
@@ -67,7 +67,7 @@
         padding: 0.75rem 1rem;
         border: 1px solid var(--card-border);
         border-radius: 8px;
-        font-family: 'Tajawal', sans-serif;
+        font-family: 'Alexandria', sans-serif;
         font-size: 1rem;
         color: var(--text-earth);
         background-color: var(--bg-sand-light);
@@ -75,7 +75,7 @@
     .form-control:focus {
         outline: none;
         border-color: var(--accent-orange);
-        background-color: #FFFFFF;
+        background-color: var(--surface-2);
     }
     .radio-group, .checkbox-group {
         display: flex;
@@ -94,27 +94,28 @@
 @endpush
 
 @section('content')
+<nav class="breadcrumb" aria-label="مسار الصفحة"><a href="{{ route('public.home') }}#programs">دليل البرامج</a><span>/</span><span>{{ $run->cohort_title }}</span></nav><div class="run-layout">
 <!-- Program Run Header Card -->
 <div class="run-header-card">
     <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem; margin-bottom: 1rem;">
         <div>
-            <span style="display: inline-block; padding: 0.25rem 0.75rem; border-radius: 6px; font-size: 0.85rem; font-weight: 700; background-color: {{ $program->type === 'bootcamp' ? '#EDE7F6' : '#E0F2F1' }}; color: {{ $program->type === 'bootcamp' ? '#5E35B1' : '#00796B' }}; margin-bottom: 0.5rem;">
+            <span style="display: inline-block; padding: 0.25rem 0.75rem; border-radius: 6px; font-size: 0.85rem; font-weight: 700; background-color: {{ $program->type === 'bootcamp' ? 'var(--surface-3)' : 'var(--surface-3)' }}; color: {{ $program->type === 'bootcamp' ? 'var(--sand)' : 'var(--sand)' }}; margin-bottom: 0.5rem;">
                 {{ $program->type === 'bootcamp' ? 'معسكر تدريبي مكثف' : 'ورشة عمل تفاعلية' }}
             </span>
             <h1 style="font-size: 2.2rem; font-weight: 900; color: var(--text-earth-dark);">{{ $program->title }}</h1>
-            <p style="font-size: 1.2rem; color: var(--accent-orange); font-weight: 700;">{{ $run->cohort_title }} ({{ $run->run_code }})</p>
+            <p style="font-size: 1.2rem; color: var(--accent-orange); font-weight: 700;">{{ $run->cohort_title }} <bdi dir="ltr">{{ $run->run_code }}</bdi></p>
         </div>
         <div>
             @if($run->status === 'registration_open')
-                <span style="background: #E8F5E9; color: #2E7D32; padding: 0.5rem 1rem; border-radius: 8px; font-weight: 700; font-size: 0.95rem;">
-                    🟢 التسجيل متاح الآن
+                <span style="background: var(--success-bg); color: var(--success); padding: 0.5rem 1rem; border-radius: 8px; font-weight: 700; font-size: 0.95rem;">
+                     التسجيل متاح الآن
                 </span>
             @elseif($run->status === 'ongoing')
-                <span style="background: #E3F2FD; color: #1565C0; padding: 0.5rem 1rem; border-radius: 8px; font-weight: 700; font-size: 0.95rem;">
-                    🔵 الدفعة جارية حالياً
+                <span style="background: var(--surface-3); color: var(--sand); padding: 0.5rem 1rem; border-radius: 8px; font-weight: 700; font-size: 0.95rem;">
+                     الدفعة جارية حالياً
                 </span>
             @else
-                <span style="background: #FFF3E0; color: #E65100; padding: 0.5rem 1rem; border-radius: 8px; font-weight: 700; font-size: 0.95rem;">
+                <span style="background: var(--warning-bg); color: var(--warning); padding: 0.5rem 1rem; border-radius: 8px; font-weight: 700; font-size: 0.95rem;">
                     التسجيل مغلق
                 </span>
             @endif
@@ -131,6 +132,9 @@
         </div>
     @endif
 
+    @if($run->status === 'registration_open' && $run->activeFormVersion)
+        <a href="#apply" class="btn-cta application-jump">انتقل إلى نموذج التقديم <x-icon name="arrow" /></a>
+    @endif
     <div class="run-meta-grid">
         @if($run->instructor_or_lead_name)
             <div class="meta-box">
@@ -162,7 +166,7 @@
 <!-- Application Form or Closed Notice -->
 @if($run->status === 'registration_open' && $run->activeFormVersion)
     <div class="form-card" id="apply">
-        <h2 class="section-heading">نموذج التقديم والانضمام للدفعة</h2>
+        <div class="application-steps" aria-label="مراحل التقديم"><span>01 تعبئة الطلب</span><span>02 تأكيد البريد</span><span>03 مراجعة الطلب</span></div><h2 class="section-heading">نموذج التقديم والانضمام للدفعة</h2>
         <p style="color: var(--muted-stone); margin-bottom: 2rem;">
             يرجى تعبئة البيانات بدقة. بعد إرسال النموذج ستصلك رسالة تحقق عبر بريدك الإلكتروني لتثبيت الطلب.
         </p>
@@ -171,7 +175,7 @@
             @csrf
             <input type="hidden" name="traffic_source" value="{{ $trafficSource }}">
 
-            <!-- Core Applicant Fields -->
+            <h3 class="form-section-label">بياناتك الأساسية</h3>
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem;">
                 <div class="form-group">
                     <label for="full_name">الاسم الكامل (الثلاثي) *</label>
@@ -224,7 +228,7 @@
                             $uid = e($question['question_uid']);
                             $isRequired = !empty($question['required']);
                             $type = $question['type'] ?? 'short_text';
-                            $label = e($question['label'] ?? $uid);
+                            $label = $question['label_ar'] ?? $question['label'] ?? (['q_experience_level' => 'مستوى الخبرة البرمجية', 'q_experience' => 'خبرتك البرمجية', 'q_motivation' => 'ما الذي يدفعك للانضمام؟'][$question['question_uid']] ?? 'السؤال '.($loop->iteration));
                             $helpText = !empty($question['help_text']) ? e($question['help_text']) : null;
                         @endphp
 
@@ -286,7 +290,7 @@
                 </div>
             @endif
 
-            <!-- Privacy Consent Checkbox -->
+            <h3 class="form-section-label">المراجعة والإرسال</h3>
             <div class="form-group" style="margin-top: 1.5rem;">
                 <label class="checkbox-option" style="font-weight: 500;">
                     <input type="checkbox" name="privacy_consent" value="1" required {{ old('privacy_consent') ? 'checked' : '' }}>
@@ -305,17 +309,19 @@
     <div class="form-card" style="text-align: center; padding: 3rem;">
         <h3 style="font-size: 1.4rem; color: var(--text-earth-dark); margin-bottom: 0.5rem;">التسجيل في هذه الدفعة غير متاح حالياً</h3>
         <p style="color: var(--muted-stone);">يرجى متابعة صفحة المنصة الرئيسية للاطلاع على الدفعات والبرامج المفتوحة الجديدة.</p>
+        <a class="btn-secondary" href="{{ route('public.home') }}#programs" style="margin-top: 1rem;">استكشف البرامج الأخرى</a>
     </div>
 @endif
 
+</div>
 <!-- Reviews Section -->
 @if($reviews->isNotEmpty())
     <div style="margin-bottom: 3rem;">
         <h3 class="section-heading">تقييمات المشاركين في هذه الدفعة</h3>
         <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1.25rem;">
             @foreach($reviews as $rev)
-                <div style="background: #FFFFFF; border: 1px solid var(--card-border); border-radius: 12px; padding: 1.25rem;">
-                    <div style="color: #F57F17; margin-bottom: 0.5rem;">
+                <div style="background: var(--surface-2); border: 1px solid var(--card-border); border-radius: 12px; padding: 1.25rem;">
+                    <div style="color: var(--warning); margin-bottom: 0.5rem;">
                         {{ str_repeat('★', $rev->rating) }}{{ str_repeat('☆', 5 - $rev->rating) }}
                     </div>
                     <p style="font-size: 0.95rem; color: var(--text-earth); margin-bottom: 0.75rem;">
@@ -323,7 +329,7 @@
                     </p>
                     <div style="display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--muted-stone);">
                         <strong>{{ $rev->student?->full_name }}</strong>
-                        <span style="color: #2E7D32;">حضور موثق ✓</span>
+                        <span style="color: var(--success);">حضور موثق ✓</span>
                     </div>
                 </div>
             @endforeach
@@ -332,7 +338,7 @@
 @endif
 
 <!-- Verified Review Submission Box -->
-<div class="card" style="margin-bottom: 3rem; max-width: 680px; margin-inline: auto;">
+<details class="card review-entry" id="reviews" @if(session('review_token_sent') || session('review_success') || $errors->has('review_error') || $errors->has('review_token') || $errors->has('rating') || $errors->has('comment') || request('token')) open @endif style="margin-bottom: 3rem; max-width: 880px; margin-inline: auto;"><summary>هل شاركت في البرنامج؟ اكتب تقييمك الموثق</summary>
     <h3 style="font-size: 1.3rem; font-weight: 800; color: var(--text-earth-dark); margin-bottom: 0.5rem; text-align: center;">
         هل حضرت هذه الدفعة أو تخرجت منها؟ شاركنا رأيك الموثق
     </h3>
@@ -359,15 +365,15 @@
     @enderror
 
     <!-- الخطوة 1: طلب رمز التحقق -->
-    <div style="background: var(--bg-surface, #fff); border: 1px solid var(--border-color, #e2e8f0); border-radius: 8px; padding: 1.25rem; margin-bottom: 1.5rem;">
-        <h4 style="margin-top: 0; margin-bottom: 0.5rem; font-size: 1rem; color: var(--color-primary, #1e293b);">1. طلب رمز التحقق للبريد المسجل</h4>
-        <p style="font-size: 0.875rem; color: var(--color-muted, #64748b); margin-bottom: 1rem;">
+    <div style="background: var(--bg-surface, var(--sand)); border: 1px solid var(--border); border-radius: 8px; padding: 1.25rem; margin-bottom: 1.5rem;">
+        <h4 style="margin-top: 0; margin-bottom: 0.5rem; font-size: 1rem; color: var(--color-primary, var(--sand));">1. طلب رمز التحقق للبريد المسجل</h4>
+        <p style="font-size: 0.875rem; color: var(--secondary-text); margin-bottom: 1rem;">
             أدخل بريدك الإلكتروني المسجل في البرنامج لاستلام رمز التحقق لمرة واحدة.
         </p>
         <form action="{{ route('public.reviews.request_token') }}" method="POST" style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
             @csrf
             <input type="hidden" name="program_run_id" value="{{ $run->id }}">
-            <input type="email" name="email" class="form-control" style="flex: 1; min-width: 220px;" required placeholder="email@example.com" value="{{ old('email') }}">
+            <input type="email" name="email" aria-label="البريد الإلكتروني المسجل لاستلام رمز التقييم" class="form-control" style="flex: 1; min-width: 220px;" required placeholder="email@example.com" value="{{ old('email') }}">
             <button type="submit" class="btn-cta" style="padding: 0.5rem 1.25rem; font-size: 0.875rem;">
                 إرسال الرمز للبريد
             </button>
@@ -375,11 +381,11 @@
     </div>
 
     <!-- الخطوة 2: إرسال التقييم الموثق -->
-    <form action="{{ route('public.reviews.store') }}" method="POST" style="background: var(--bg-surface, #fff); border: 1px solid var(--border-color, #e2e8f0); border-radius: 8px; padding: 1.25rem;">
+    <form action="{{ route('public.reviews.store') }}" method="POST" style="background: var(--bg-surface, var(--sand)); border: 1px solid var(--border); border-radius: 8px; padding: 1.25rem;">
         @csrf
         <input type="hidden" name="program_run_id" value="{{ $run->id }}">
 
-        <h4 style="margin-top: 0; margin-bottom: 1rem; font-size: 1rem; color: var(--color-primary, #1e293b);">2. إرسال التقييم برمز التحقق</h4>
+        <h4 style="margin-top: 0; margin-bottom: 1rem; font-size: 1rem; color: var(--color-primary, var(--sand));">2. إرسال التقييم برمز التحقق</h4>
 
         <div class="form-group">
             <label for="rev_token">رمز التحقق المستلم بالبريد الإلكتروني *</label>
@@ -389,11 +395,11 @@
         <div class="form-group">
             <label for="rev_rating">التقييم (من 1 إلى 5) *</label>
             <select name="rating" id="rev_rating" class="form-control" required>
-                <option value="5">⭐⭐⭐⭐⭐ ممتاز (5 من 5)</option>
-                <option value="4">⭐⭐⭐⭐ جيد جداً (4 من 5)</option>
-                <option value="3">⭐⭐⭐ جيد (3 من 5)</option>
-                <option value="2">⭐⭐ مقبول (2 من 5)</option>
-                <option value="1">⭐ ضعيف (1 من 5)</option>
+                <option value="5" @selected((int) old('rating', 5) === 5)> ممتاز (5 من 5)</option>
+                <option value="4" @selected((int) old('rating', 5) === 4)> جيد جداً (4 من 5)</option>
+                <option value="3" @selected((int) old('rating', 5) === 3)> جيد (3 من 5)</option>
+                <option value="2" @selected((int) old('rating', 5) === 2)> مقبول (2 من 5)</option>
+                <option value="1" @selected((int) old('rating', 5) === 1)> ضعيف (1 من 5)</option>
             </select>
         </div>
 
@@ -408,5 +414,5 @@
             </button>
         </div>
     </form>
-</div>
+</details>
 @endsection

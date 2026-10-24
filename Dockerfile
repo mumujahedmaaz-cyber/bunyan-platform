@@ -71,3 +71,20 @@ USER www-data
 EXPOSE 9000
 
 CMD ["php-fpm"]
+
+
+# Stage 3: Production Nginx
+FROM nginx:stable-alpine AS web
+
+WORKDIR /var/www/html
+
+# Copy Laravel public files and compiled Vite assets
+COPY --from=app /var/www/html/public ./public
+
+# Expose Laravel public uploads through Nginx
+RUN ln -s /var/www/html/storage/app/public /var/www/html/public/storage
+
+# Copy Nginx configuration
+COPY docker/nginx/default.conf /etc/nginx/conf.d/default.conf
+
+EXPOSE 80

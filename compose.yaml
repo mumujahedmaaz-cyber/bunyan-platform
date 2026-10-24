@@ -6,6 +6,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      target: app
     image: bunyan-app:local
     restart: unless-stopped
     env_file:
@@ -36,6 +37,23 @@ services:
       timeout: 5s
       retries: 10
       start_period: 30s
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: web
+    image: bunyan-web:local
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8081:80"
+    depends_on:
+      - app
+    volumes:
+      - laravel_storage:/var/www/html/storage:ro
+    networks:
+      - backend
+
 
 networks:
   backend:

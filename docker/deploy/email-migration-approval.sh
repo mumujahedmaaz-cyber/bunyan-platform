@@ -8,7 +8,7 @@ email_migration_command() {
     [[ "$EUID" -eq 0 && -f "$controller" && ! -L "$controller" ]] || return 1
     [[ "$(stat -c %u "$controller")" == 0 ]] || return 1
     [[ $((8#$(stat -c %a "$controller") & 8#022)) == 0 ]] || return 1
-    exec /usr/bin/python3 -B "$controller" "$operation" --approval email-outbox-040ba280e6dd
+    exec /usr/bin/python3 -B "$controller" "$operation" --approval email-outbox-snapshot-v2
 }
 
 email_read_release_record() {

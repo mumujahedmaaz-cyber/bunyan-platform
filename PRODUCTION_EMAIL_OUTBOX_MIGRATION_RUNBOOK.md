@@ -11,8 +11,13 @@ Only `2026_10_25_002949_add_provider_request_snapshot_to_notification_deliveries
 is approved, with SHA-256
 `85ea510df4562487ca22511395b4dfa060e7a40068c9099d76318a3ea08c96fc`.
 The pinned baseline is `a640f0e35e6d54e7af2a5b79a373c30bd8b8acd1`;
-the pinned candidate is `040ba280e6ddeb5cf8da7eb274097f2a73067411`.
-Do not substitute a moving `main` or alter these bindings without a new review.
+the candidate is the final full SHA resolved from the actual clean deployment
+target, explicitly confirmed after merge/release selection. No PR-head or future
+merge SHA is embedded. Generate version-2 approval only after that commit and
+its immutable images exist; changed targets reject stale approvals.
+A separate root-owned source approval distinguishes schema name from MySQL's
+server UUID and binds the exact database container/image before backups can run.
+Both backup and deployment receipts retain and verify that source identity.
 
 The MySQL migration adds nullable `LONGTEXT provider_request_json` and nullable
 `TIMESTAMP provider_first_attempt_at` in one `ALTER TABLE ... ALGORITHM=INSTANT`.

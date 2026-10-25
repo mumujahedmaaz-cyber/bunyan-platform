@@ -12,12 +12,14 @@ import sys
 import tempfile
 import time
 
-from approval_validation import (BASELINE, CANDIDATE, Denied, DeploymentLock, Journal,
+from approval_validation import (APPROVAL_ID, BASELINE, Denied, DeploymentLock, Journal,
                                  MIGRATION_NAME, atomic_write, canonical, decode,
                                  require, schema_state, secure_directory, secure_read,
                                  validate_approval, validate_schema_delta)
 from deployment_runtime import (APP, APPROVAL_FILE, BINDINGS, DEPLOY, JOURNAL_FILE, LOCK,
-                                SCRIPTS, SERVICE, STATE, TIMER, UbuntuRuntime, run)
+                                SERVICE, STATE, TIMER, TRUSTED_DATABASE_FILE,
+                                UbuntuRuntime, approve_database_identity, observe_database_source, running_database_identity,
+                                run, trusted_database_identity, verify_database_source)
 
 
 class ProtectedDeployment:
@@ -145,7 +147,7 @@ class ProtectedDeployment:
                 "prepared_schema_required")
         self.prepared(probe, allow_new_data=phase != "prepared")
         if phase == "activated":
-            require(current["release"] == CANDIDATE, "activated_release_record_changed")
+            require(current["release"] == self.approval["candidate"], "activated_release_record_changed")
             self.runtime.health("candidate")
             require(self.runtime.scheduler() is True, "scheduler_not_resumed")
             return
@@ -238,19 +240,42 @@ def make_directories():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", choices=("approval-inputs", "install-approval", "check", "check-rollback", "prepare", "deploy", "activate", "rollback", "abort-before-migration"))
-    parser.add_argument("--approval", required=True, help="Explicit approval ID: email-outbox-040ba280e6dd")
-    parser.add_argument("--file", type=Path, help="Protected root-owned JSON for install-approval only")
+    parser.add_argument("operation", choices=("database-identity-inputs", "trust-database-identity", "approval-inputs", "install-approval", "check", "check-rollback", "prepare", "deploy", "activate", "rollback", "abort-before-migration"))
+    parser.add_argument("--approval", required=True, help="Explicit approval ID: " + APPROVAL_ID)
+    parser.add_argument("--file", type=Path, help="Protected root-owned JSON for release/source approval installation")
     parser.add_argument("--confirm", help="Exact baseline:candidate for approval installation")
+    parser.add_argument("--target", help="Explicit final full candidate SHA, checked against actual clean main HEAD")
+    parser.add_argument("--confirm-source", help="Independently reviewed schema:server_uuid:container_id:image tuple")
+    parser.add_argument("--approved-by", help="Named independent database identity approver")
     parser.add_argument("--approve-local-backup-exception", action="store_true",
                         help="Explicit one-time local-only backup exception; install-approval only")
     for name in ("baseline-app", "baseline-web", "candidate-app", "candidate-web"):
         parser.add_argument("--" + name, help="Immutable Docker image content ID; approval-inputs only")
     arguments = parser.parse_args()
     require(sys.platform == "linux" and os.geteuid() == 0, "ubuntu_root_execution_required")
-    require(arguments.approval == "email-outbox-040ba280e6dd", "explicit_approval_id_required")
+    require(arguments.approval == APPROVAL_ID, "explicit_approval_id_required")
     make_directories()
     with DeploymentLock(LOCK):
+        if arguments.operation in {"database-identity-inputs", "trust-database-identity"}:
+            require(arguments.target is None and arguments.confirm is None and not arguments.approve_local_backup_exception
+                    and all(getattr(arguments, name) is None for name in
+                            ("baseline_app", "baseline_web", "candidate_app", "candidate_web")), "unexpected_arguments")
+            identity = running_database_identity()
+            source = observe_database_source(identity["name"])
+            verify_database_source(source, identity)
+            if arguments.operation == "database-identity-inputs":
+                require(arguments.file is None and arguments.confirm_source is None and arguments.approved_by is None,
+                        "unexpected_arguments")
+                print(canonical({"version": 1, "source": source, "observed_at": int(time.time())}).decode())
+                return
+            require(arguments.file is not None and arguments.confirm_source is not None
+                    and arguments.approved_by is not None, "independent_source_confirmation_required")
+            trusted = approve_database_identity(decode(secure_read(arguments.file)), source,
+                                                arguments.confirm_source, arguments.approved_by)
+            atomic_write(TRUSTED_DATABASE_FILE, canonical(trusted), exclusive=True)
+            print("Independent database source identity installed; no backups or schema changes performed.")
+            return
+        require(arguments.confirm_source is None and arguments.approved_by is None, "unexpected_arguments")
         if arguments.operation == "approval-inputs":
             from approval_validation import ATTESTATIONS, IMAGE, MIGRATION_SHA256, digest
             require(arguments.file is None and arguments.confirm is None and not arguments.approve_local_backup_exception,
@@ -259,41 +284,55 @@ def main():
                       ("baseline_app", "baseline_web", "candidate_app", "candidate_web")}
             require(all(type(value) is str and IMAGE.fullmatch(value) for value in images.values()),
                     "four_explicit_immutable_image_ids_required")
+            require(arguments.target is not None, "explicit_final_target_required")
             draft = {"images": images}
             runtime = UbuntuRuntime(draft, STATE)
-            raw = run(["docker", "exec", "-i", "--user", "www-data", "--workdir", "/var/www/html",
-                       "bunyan-app-1", "php"], data=secure_read(SCRIPTS / "probe.php"))
-            identity = decode(raw)["identity"]
-            restore_image = decode(run(["docker", "inspect", "bunyan-mysql-1"]))[0]["Image"]
+            candidate = runtime.resolve_target(arguments.target)
+            trusted, _ = trusted_database_identity()
+            identity = running_database_identity()
+            verify_database_source(trusted["source"], identity)
+            source = trusted["source"]
             manifests = {direction: runtime.image_manifest(images[direction + "_app"])
                          for direction in ("baseline", "candidate")}
             timestamp = int(time.time())
-            draft.update(version=1, id=arguments.approval, baseline=BASELINE, candidate=CANDIDATE,
+            draft.update(version=2, id=arguments.approval, baseline=BASELINE, candidate=candidate,
                          migration_sha256=MIGRATION_SHA256,
                          manifest_sha256={key: digest(canonical(value)) for key, value in manifests.items()},
-                         database={**{key: identity[key] for key in ("name", "server_uuid")}, "restore_image": restore_image},
+                         database={**{key: source[key] for key in ("name", "server_uuid", "container_id")}, "restore_image": source["image"]},
                          bindings={name: digest(Path(name).read_bytes() if name.startswith(str(APP) + "/")
                                                 else secure_read(name)) for name in BINDINGS},
                          scheduler_sha256={key: digest(run(["systemctl", "cat", unit]))
                                            for key, unit in (("timer", TIMER), ("service", SERVICE))},
                          approved_by="REVIEW_REQUIRED", approved_at=timestamp, expires_at=timestamp + 3600,
-                         backup_policy={"mode": "local_only_one_time", "exception_id": "email-outbox-040ba280e6dd-local-only",
+                         backup_policy={"mode": "local_only_one_time", "exception_id": APPROVAL_ID + "-local-only",
                                         "reason": "early_preproduction_no_important_user_data", "approved_by": "REVIEW_REQUIRED",
                                         "approved_at": timestamp, "expires_at": timestamp + 3600},
                          attestations={key: False for key in ATTESTATIONS})
+            runtime.manifests()
+            require(runtime.current()["release"] == BASELINE, "approval_requires_exact_baseline")
+            runtime.containers("baseline")
             print(canonical(draft).decode())
             return
         require(all(getattr(arguments, name) is None for name in
                     ("baseline_app", "baseline_web", "candidate_app", "candidate_web")), "unexpected_image_arguments")
         if arguments.operation == "install-approval":
-            require(arguments.file is not None and arguments.confirm == BASELINE + ":" + CANDIDATE,
-                    "explicit_approval_confirmation_required")
             require(arguments.approve_local_backup_exception, "explicit_local_backup_exception_flag_required")
+            require(arguments.file is not None and arguments.target is not None, "explicit_final_target_required")
             approval = validate_approval(decode(secure_read(arguments.file)), BINDINGS)
+            require(arguments.confirm == BASELINE + ":" + approval["candidate"]
+                    and arguments.target == approval["candidate"], "explicit_approval_confirmation_required")
+            with tempfile.TemporaryDirectory(prefix="email-install-check-", dir=STATE) as temporary:
+                runtime = UbuntuRuntime(approval, temporary)
+                runtime.resolve_target(arguments.target)
+                runtime.bind_files()
+                runtime.manifests()
+                require(runtime.current()["release"] == BASELINE, "approval_requires_exact_baseline")
+                runtime.containers("baseline")
+                runtime.approved_database_source(running_database_identity())
             atomic_write(APPROVAL_FILE, canonical(approval), exclusive=True)
             print("Protected approval installed; no schema or containers changed.")
             return
-        require(arguments.file is None and arguments.confirm is None and not arguments.approve_local_backup_exception,
+        require(arguments.file is None and arguments.confirm is None and arguments.target is None and not arguments.approve_local_backup_exception,
                 "unexpected_arguments")
         approval = validate_approval(decode(secure_read(APPROVAL_FILE)), BINDINGS,
                                      forward=arguments.operation not in {"rollback", "check-rollback", "abort-before-migration"})

@@ -12,4 +12,4 @@ umask 077
 OPERATION=deploy
 [[ "$1" != "--prepare-only" ]] || OPERATION=prepare
 exec /usr/bin/python3 -B /opt/bunyan-deploy/scripts/protected_migration.py \
-    "$OPERATION" --approval email-outbox-040ba280e6dd
+    "$OPERATION" --approval email-outbox-snapshot-v2

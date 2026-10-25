@@ -13,27 +13,29 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "docker/deploy"))
-from approval_validation import (ATTESTATIONS, BASELINE, CANDIDATE, MIGRATION, MIGRATION_NAME,
+from approval_validation import (APPROVAL_ID, ATTESTATIONS, BASELINE, MIGRATION, MIGRATION_NAME,
                                  MIGRATION_SHA256, Denied, canonical, decode, digest,
                                  parse_release, schema_state, validate_approval,
                                  validate_manifests, validate_schema_delta)
 from deployment_runtime import BINDINGS, UbuntuRuntime, archive_manifest
 from protected_migration import ProtectedDeployment
 
+CANDIDATE = "f" * 40  # Synthetic fixture; production resolves the final Git target.
+
 
 def approval_fixture():
     old = {"database/migrations/old.php": {"sha256": "a" * 64, "mode": 0o644}}
     new = {**old, MIGRATION: {"sha256": MIGRATION_SHA256, "mode": 0o644}}
-    return {"version": 1, "id": "email-outbox-040ba280e6dd", "baseline": BASELINE,
+    return {"version": 2, "id": APPROVAL_ID, "baseline": BASELINE,
             "candidate": CANDIDATE, "migration_sha256": MIGRATION_SHA256,
             "images": {name: "sha256:" + str(index) * 64 for index, name in enumerate(
                 ("baseline_app", "baseline_web", "candidate_app", "candidate_web"), 1)},
             "manifest_sha256": {"baseline": digest(canonical(old)), "candidate": digest(canonical(new))},
             "database": {"name": "bunyan_test_fixture", "server_uuid": "11111111-1111-1111-1111-111111111111",
-                         "restore_image": "sha256:" + "5" * 64},
+                         "restore_image": "sha256:" + "5" * 64, "container_id": "6" * 64},
             "bindings": {name: "b" * 64 for name in BINDINGS}, "scheduler_sha256": {"timer": "c" * 64, "service": "d" * 64},
             "approved_by": "fixture-reviewer", "approved_at": 900, "expires_at": 2000,
-            "backup_policy": {"mode": "local_only_one_time", "exception_id": "email-outbox-040ba280e6dd-local-only",
+            "backup_policy": {"mode": "local_only_one_time", "exception_id": APPROVAL_ID + "-local-only",
                               "reason": "early_preproduction_no_important_user_data", "approved_by": "fixture-reviewer",
                               "approved_at": 900, "expires_at": 2000},
             "attestations": {name: True for name in ATTESTATIONS}}
@@ -105,7 +107,7 @@ class FakeUbuntu:
     def scheduler(self): return self.timer_active
 
     def current(self):
-        release = BASELINE if self.recorded == "baseline" else CANDIDATE
+        release = BASELINE if self.recorded == "baseline" else self.approval["candidate"]
         return {"release": release, "record": {"RELEASE": release[:12],
                 "APP_IMAGE": self.approval["images"][self.recorded + "_app"],
                 "WEB_IMAGE": self.approval["images"][self.recorded + "_web"], "DEPLOYED_AT": "2026-10-25T00:00:00Z"}}

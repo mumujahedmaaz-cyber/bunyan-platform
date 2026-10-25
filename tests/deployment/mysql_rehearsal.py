@@ -5,6 +5,7 @@ Docker restore and durable journal. App image switching/systemd remain fixtures;
 this is not a full production-topology rehearsal. Never imported by discovery.
 """
 
+import copy
 import io
 import os
 from pathlib import Path
@@ -20,7 +21,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "docker/deploy"))
 from approval_validation import (BASELINE, MIGRATION, MIGRATION_SHA256, Journal,
                                  canonical, decode, digest, validate_schema_delta)
-from deployment_runtime import UbuntuRuntime, run, verify_backup
+from deployment_runtime import (SOURCE_BINDING, UbuntuRuntime, create_database_backup,
+                                observe_database_source, run, verify_backup)
 from protected_migration import ProtectedDeployment
 from test_protected_deployment import FakeUbuntu, approval_fixture
 
@@ -66,9 +68,13 @@ class MySQLRehearsalTest(unittest.TestCase):
             source_name = "bunyan-ci-mysql-" + uuid.uuid4().hex
             source = run(["docker", "run", "--detach", "--pull", "never", "--network", "none",
                           "--name", source_name, "--label", "bunyan.ci-fixture=true",
+                          "--label", "com.docker.compose.project=bunyan", "--label", "com.docker.compose.service=mysql",
                           "--env", "MYSQL_ALLOW_EMPTY_PASSWORD=yes",
                           "--env", "MYSQL_DATABASE=bunyan_audit_disposable_testing",
                           "--env", "MYSQL_USER=bunyan_ci", "--env", "MYSQL_PASSWORD=ci_only_password",
+                          "--env", "MYSQL_UNIX_PORT=/audit/mysql.sock",
+                          "--health-cmd", "mysqladmin --socket=/audit/mysql.sock ping -uroot --silent",
+                          "--health-interval", "1s", "--health-timeout", "5s", "--health-retries", "120",
                           "--mount", f"type=bind,src={socket_dir},dst=/audit",
                           image, "--skip-networking", "--socket=/audit/mysql.sock"]).decode().strip()
             self.addCleanup(lambda: run(["docker", "rm", "--force", "--volumes", source]))
@@ -79,6 +85,9 @@ class MySQLRehearsalTest(unittest.TestCase):
                 try:
                     run(["docker", "exec", source, "sh", "-c", 'test "$(cat /proc/1/comm)" = mysqld'], timeout=5)
                     run(["docker", "exec", source, "mysqladmin", "--socket=/audit/mysql.sock", "ping", "-uroot", "--silent"], timeout=5)
+                    if state["State"].get("Health", {}).get("Status") != "healthy":
+                        time.sleep(1)
+                        continue
                     break
                 except Exception:
                     if not state["State"]["Running"]:
@@ -104,12 +113,20 @@ class MySQLRehearsalTest(unittest.TestCase):
             approval = approval_fixture()
             identity = decode(run(["php", ROOT / "docker/deploy/probe.php"], env=environment, cwd=ROOT))["identity"]
             approval["database"].update(name=identity["name"], server_uuid=identity["server_uuid"])
+            approval["database"]["container_id"] = source
             approval["database"]["restore_image"] = image
             approval["manifest_sha256"] = {
                 "baseline": digest(canonical(manifest)),
                 "candidate": digest(canonical({**manifest, MIGRATION: {"sha256": MIGRATION_SHA256, "mode": 0o644}})),
             }
             owner = self
+            trusted_path = root / "source-identity.json"
+            with patch("deployment_runtime.MYSQL_CONTAINER", source_name):
+                observed = observe_database_source(identity["name"])
+            trusted = {"version": 1, "source": observed, "approved_by": "ci-independent-reviewer",
+                       "approved_at": int(time.time())}
+            trusted_path.write_bytes(canonical(trusted)); trusted_path.chmod(0o600)
+            approval["bindings"][SOURCE_BINDING] = digest(trusted_path.read_bytes())
 
             class FixtureRuntime(FakeUbuntu):
                 # Only host topology is doubled. DB/backup/restore/journal and
@@ -123,24 +140,15 @@ class MySQLRehearsalTest(unittest.TestCase):
                     return result
 
                 def backups(self):
-                    script = (ROOT / "docker/deploy/backup-db.sh").read_text()
-                    owner.assertEqual(1, script.count('BACKUP_DIR="/opt/bunyan-deploy/backups"'))
-                    owner.assertEqual(1, script.count("docker exec bunyan-mysql-1"))
-                    # Bind the real backup script to this isolated fixture only;
-                    # do not create /opt paths or use production container names.
-                    script = script.replace('BACKUP_DIR="/opt/bunyan-deploy/backups"', f'BACKUP_DIR="{backups}"')
-                    script = script.replace("docker exec bunyan-mysql-1", "docker exec " + source)
-                    # The fixture deliberately uses a nondefault Unix socket.
-                    script = script.replace("exec mysqldump ", "exec mysqldump --socket=/audit/mysql.sock ")
-                    path = root / "backup-fixture.sh"; path.write_text(script)
-                    run(["bash", path], timeout=180)
+                    database_record = create_database_backup(backups)
                     sql = list(backups.glob("*.sql.gz")); owner.assertEqual(1, len(sql))
                     before = self.probe(running=True)
                     adapter = UbuntuRuntime(approval, root)
                     adapter.on_restore_container = self.on_restore_container
                     checksum = verify_backup(sql[0], "database", list(before["table_rows"]))
                     adapter.flush_backup(sql[0])
-                    record = {"database": {"path": str(sql[0]), "sha256": checksum, "finished_at": int(time.time())}}
+                    owner.assertEqual(observed, database_record["source"])
+                    record = {"database": database_record}
                     record["database"]["restore"] = adapter.restore_database_backup(sql[0], checksum, before)
                     archive = backups / "synthetic-storage.tar.gz"
                     with tarfile.open(archive, "w:gz") as output:
@@ -165,7 +173,19 @@ class MySQLRehearsalTest(unittest.TestCase):
             journal = Journal(journal_path, approval)
             controller = ProtectedDeployment(approval, journal, runtime, clock=lambda: 1000)
             initial = runtime.probe(running=True)
-            with patch("deployment_runtime.DEPLOY", root):
+            with patch("deployment_runtime.DEPLOY", root), \
+                    patch("deployment_runtime.MYSQL_CONTAINER", source_name), \
+                    patch("deployment_runtime.TRUSTED_DATABASE_FILE", trusted_path), \
+                    patch("deployment_runtime.running_database_identity", return_value=identity):
+                # Real source queries must reject a wrong schema and instance
+                # BEFORE creating any archive, even with plausible table counts.
+                for key, value in (("name", "wrong_schema"),
+                                   ("server_uuid", "22222222-2222-2222-2222-222222222222")):
+                    wrong = {**trusted, "source": {**observed, key: value}}
+                    trusted_path.write_bytes(canonical(wrong))
+                    with self.assertRaises(Exception): create_database_backup(backups)
+                    self.assertFalse(list(backups.iterdir()))
+                trusted_path.write_bytes(canonical(trusted))
                 runtime.after_migrate = lambda: (_ for _ in ()).throw(InterruptedMigration())
                 with self.assertRaises(InterruptedMigration):
                     controller.prepare()
@@ -175,6 +195,10 @@ class MySQLRehearsalTest(unittest.TestCase):
                 controller = ProtectedDeployment(approval, Journal(journal_path, approval), runtime, clock=lambda: 1000)
                 controller.prepare(); controller.prepare(); controller.activate()
                 self.assertEqual(1, runtime.calls.count("migrate"))
+                stored_backups = copy.deepcopy(controller.journal.value["backups"])
+                stored_backups["database"]["source"]["server_uuid"] = "22222222-2222-2222-2222-222222222222"
+                with self.assertRaises(Exception):
+                    UbuntuRuntime(approval, root).verify_backups(stored_backups, initial)
                 php("evidence")
                 checksum = php("evidence-checksum")
                 before_rollback = runtime.probe(running=True)

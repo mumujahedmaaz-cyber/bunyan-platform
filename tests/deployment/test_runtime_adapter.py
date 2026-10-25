@@ -101,14 +101,23 @@ class RuntimeAdapterTest(unittest.TestCase):
             "table_rows_sha256": digest(canonical(baseline["table_rows"])),
             "ledger_sha256": digest(canonical(baseline["ledger"])), "completed_at": 1001}
         with patch("deployment_runtime.time.time", return_value=1100), \
+                patch.object(runtime, "verify_database_backup_receipt"), \
+                patch("deployment_runtime.secure_read", side_effect=lambda path: canonical(
+                    {key: value for key, value in backups["database"].items() if key != "restore"})), \
                 patch("deployment_runtime.verify_backup", return_value="a" * 64):
             runtime.verify_backups(backups, baseline)
             with self.assertRaises(Denied): runtime.verify_backups({"database": backups["database"]}, baseline)
             backups["database"]["restore"]["image"] = "sha256:" + "0" * 64
             with self.assertRaises(Denied): runtime.verify_backups(backups, baseline)
-        with patch("deployment_runtime.time.time", return_value=5001):
+        with patch("deployment_runtime.time.time", return_value=5001), \
+                patch.object(runtime, "verify_database_backup_receipt"), \
+                patch("deployment_runtime.secure_read", return_value=canonical(
+                    {key: value for key, value in backups["database"].items() if key != "restore"})):
             with self.assertRaises(Denied): runtime.verify_backups(backups, baseline)
         with patch("deployment_runtime.time.time", return_value=1100), \
+                patch.object(runtime, "verify_database_backup_receipt"), \
+                patch("deployment_runtime.secure_read", return_value=canonical(
+                    {key: value for key, value in backups["database"].items() if key != "restore"})), \
                 patch("deployment_runtime.verify_backup", side_effect=["a" * 64, "b" * 64]):
             with self.assertRaises(Denied): runtime.verify_backups(backups, baseline)
 

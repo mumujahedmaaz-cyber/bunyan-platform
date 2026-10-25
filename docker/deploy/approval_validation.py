@@ -14,13 +14,15 @@ import tempfile
 import time
 
 BASELINE = "a640f0e35e6d54e7af2a5b79a373c30bd8b8acd1"
-CANDIDATE = "040ba280e6ddeb5cf8da7eb274097f2a73067411"
+APPROVAL_ID = "email-outbox-snapshot-v2"
 MIGRATION = "database/migrations/2026_10_25_002949_add_provider_request_snapshot_to_notification_deliveries_table.php"
 MIGRATION_NAME = Path(MIGRATION).stem
 MIGRATION_SHA256 = "85ea510df4562487ca22511395b4dfa060e7a40068c9099d76318a3ea08c96fc"
 IMAGE_KEYS = {"baseline_app", "baseline_web", "candidate_app", "candidate_web"}
 HASH = re.compile(r"[0-9a-f]{64}\Z")
 IMAGE = re.compile(r"sha256:[0-9a-f]{64}\Z")
+COMMIT = re.compile(r"[0-9a-f]{40}\Z")
+UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\Z")
 APPROVAL_KEYS = {
     "version", "id", "baseline", "candidate", "migration_sha256", "images",
     "manifest_sha256", "database", "bindings", "scheduler_sha256", "approved_by",
@@ -164,9 +166,11 @@ class DeploymentLock:
 def validate_approval(approval, binding_names, now=None, forward=True):
     now = int(time.time()) if now is None else now
     require(type(approval) is dict and set(approval) == APPROVAL_KEYS, "approval_schema_invalid")
-    require(type(approval["version"]) is int and approval["version"] == 1, "approval_version_invalid")
-    require(approval["id"] == "email-outbox-040ba280e6dd", "approval_id_invalid")
-    require(approval["baseline"] == BASELINE and approval["candidate"] == CANDIDATE,
+    require(type(approval["version"]) is int and approval["version"] == 2, "approval_version_invalid")
+    require(approval["id"] == APPROVAL_ID, "approval_id_invalid")
+    require(approval["baseline"] == BASELINE and type(approval["candidate"]) is str
+            and COMMIT.fullmatch(approval["candidate"])
+            and approval["candidate"] not in {BASELINE, "0" * 40},
             "release_pair_not_approved")
     require(approval["migration_sha256"] == MIGRATION_SHA256, "migration_hash_not_approved")
     require(type(approval["images"]) is dict and set(approval["images"]) == IMAGE_KEYS,
@@ -181,10 +185,11 @@ def validate_approval(approval, binding_names, now=None, forward=True):
             "deployment_bindings_incomplete")
     require(all(type(value) is str and HASH.fullmatch(value)
                 for value in approval["bindings"].values()), "binding_hash_invalid")
-    require(type(approval["database"]) is dict and set(approval["database"]) == {"name", "server_uuid", "restore_image"},
+    require(type(approval["database"]) is dict and set(approval["database"]) == {"name", "server_uuid", "restore_image", "container_id"},
             "database_identity_required")
     require(re.fullmatch(r"[A-Za-z0-9_]+", approval["database"]["name"] or "")
-            and re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", approval["database"]["server_uuid"] or "")
+            and UUID.fullmatch(approval["database"]["server_uuid"] or "")
+            and HASH.fullmatch(approval["database"]["container_id"] or "")
             and type(approval["database"]["restore_image"]) is str
             and IMAGE.fullmatch(approval["database"]["restore_image"]), "database_identity_invalid")
     require(type(approval["scheduler_sha256"]) is dict
@@ -192,7 +197,8 @@ def validate_approval(approval, binding_names, now=None, forward=True):
             and all(type(value) is str and HASH.fullmatch(value)
                     for value in approval["scheduler_sha256"].values()), "scheduler_bindings_invalid")
     require(type(approval["approved_by"]) is str and re.fullmatch(r"[A-Za-z0-9_.@-]{1,100}",
-                                                               approval["approved_by"]), "approver_required")
+                                                               approval["approved_by"])
+            and approval["approved_by"] != "REVIEW_REQUIRED", "approver_required")
     require(type(approval["approved_at"]) is int and type(approval["expires_at"]) is int
             and 0 <= approval["approved_at"] <= now
             and approval["approved_at"] < approval["expires_at"] <= approval["approved_at"] + 86400,
@@ -203,7 +209,7 @@ def validate_approval(approval, binding_names, now=None, forward=True):
     require(type(policy) is dict and set(policy) == {"mode", "exception_id", "reason", "approved_by", "approved_at", "expires_at"},
             "explicit_local_backup_exception_required")
     require(policy["mode"] == "local_only_one_time"
-            and policy["exception_id"] == "email-outbox-040ba280e6dd-local-only"
+            and policy["exception_id"] == APPROVAL_ID + "-local-only"
             and policy["reason"] == "early_preproduction_no_important_user_data"
             and policy["approved_by"] == approval["approved_by"]
             and type(policy["approved_at"]) is int and policy["approved_at"] == approval["approved_at"]

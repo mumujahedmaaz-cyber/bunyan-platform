@@ -7,7 +7,8 @@ approval. Keep `EMAIL_OUTBOX_ENABLED=false`; this procedure never enables mail.
 ## Exact scope and known environment
 
 - Baseline: `a640f0e35e6d54e7af2a5b79a373c30bd8b8acd1`.
-- Candidate: `040ba280e6ddeb5cf8da7eb274097f2a73067411`.
+- Candidate: the final full SHA resolved from the actual clean production target,
+  explicitly selected and confirmed after the final merge/release exists.
 - Sole schema addition:
   `database/migrations/2026_10_25_002949_add_provider_request_snapshot_to_notification_deliveries_table.php`.
 - Exact file SHA-256:
@@ -21,15 +22,19 @@ approval. Keep `EMAIL_OUTBOX_ENABLED=false`; this procedure never enables mail.
   in UTC. Its exact Docker command, 90-second timeout, calendar, accuracy and
   unit hashes are checked. No second scheduler is created.
 
-The current source constants deliberately reject a different candidate, even if
-`main` moves. A different release requires a separately reviewed implementation
-and approval. Do not just substitute the latest Git SHA in a receipt.
+No PR-head or future merge SHA is embedded in the tooling. Generate the version-2
+receipt only after the final target is known and its immutable app/web images exist.
+The explicit --target must equal actual clean main HEAD at generation and
+installation. Every later operation rechecks that exact candidate, baseline,
+image/source hashes and migration tree. A changed HEAD rejects stale approval.
+Version-1 receipts and the previous approval ID are rejected; never overwrite or
+delete old receipts/journals to bypass review.
 
 ## Temporary local-backup-only exception
 
 The operator explicitly approved a one-time exception for this early pre-production
 deployment, before important real user data exists. Approval JSON must identify
-`email-outbox-040ba280e6dd-local-only`, the exact release pair and migration hash,
+`email-outbox-snapshot-v2-local-only`, the exact release pair and migration hash,
 the named approver and matching approval/expiry times. Installing it additionally
 requires `--approve-local-backup-exception`. It cannot mean skip backups.
 
@@ -64,6 +69,8 @@ there are no success stubs or missing deployment helpers.
 - `email-migration-approval.sh`: explicit dispatch from existing activation and
   rollback wrappers. The ordinary migration-equality guard remains intact.
 - `prepare-email-migration.sh`: explicit combined deployment or prepare-only entry.
+- `backup_database.py`: shared protected dump implementation. backup-db.sh accepts
+  no source overrides and delegates to this entry point.
 - Patched `activate-release.sh`, `rollback.sh`, `backup-db.sh`, `backup-storage.sh`.
 - `probe.php`: read-only metadata/count/configuration probe. It outputs no row
   payloads, tokens, complete verification URLs or raw keys. Its private evidence
@@ -108,7 +115,8 @@ php vendor/bin/pint --dirty --format agent
 The Python suite distinguishes controller/adapter tests from real Linux subprocess,
 flock, file-permission, fsync/rename, interrupted-process and state-publication
 tests. `run_ci.py` requires Linux root and fails if ANY discovered test is skipped
-or if all seven native tests do not pass. GitHub Actions runs this gate on a fresh
+or if all eight native tests (the original seven plus source-receipt permissions)
+do not pass. GitHub Actions runs this gate on a fresh
 GitHub-hosted Ubuntu 24.04 runner with real Bash and util-linux flock.
 
 The separate `mysql_rehearsal.py` CI integration test pulls public MySQL 8.4 and
@@ -116,12 +124,15 @@ pins its content ID. A new container has no network or published ports, a new
 anonymous data volume and one temporary Unix socket directory. No production
 environment files, SSH agent, Resend credentials or Git checkout credentials are
 passed. It builds the real 40-migration baseline and synthetic notification row,
-executes the backup script with ONLY fixture path/container/socket bindings,
+executes the real protected dump implementation with fixture path/container bindings,
 validates the gzip dump, and exercises the actual isolated restore adapter. The
 real reviewed Laravel migration, metadata probe, encrypted cast and durable
 journal are used to test interrupted migration reconciliation, repeat execution
 and code rollback preserving the schema, ledger and encrypted evidence. A damaged
 dump must fail integrity validation. The storage archive contains synthetic data.
+Wrong schemas, instance UUIDs, untrusted source receipts and mismatched backup
+receipts have negative coverage. The MySQL rehearsal queries the real source
+before any dump and verifies its persisted receipt and restore.
 
 App image switching and systemd are still doubled in that MySQL test. These tests
 are NOT a full Docker/MySQL/systemd topology rehearsal. The CI job summary records
@@ -162,10 +173,10 @@ git -c core.autocrlf=false apply --check /root/bunyan-email-review/PRODUCTION_EM
 git -c core.autocrlf=false apply /root/bunyan-email-review/PRODUCTION_EMAIL_MIGRATION_INTEGRATION.patch
 chown root:root scripts/activate-release.sh scripts/rollback.sh scripts/backup-db.sh scripts/backup-storage.sh \
   scripts/email-migration-approval.sh scripts/prepare-email-migration.sh \
-  scripts/approval_validation.py scripts/deployment_runtime.py scripts/protected_migration.py scripts/probe.php
+  scripts/approval_validation.py scripts/deployment_runtime.py scripts/protected_migration.py scripts/probe.php scripts/backup_database.py
 chmod 0700 scripts/activate-release.sh scripts/rollback.sh scripts/backup-db.sh scripts/backup-storage.sh \
   scripts/email-migration-approval.sh scripts/prepare-email-migration.sh
-chmod 0600 scripts/approval_validation.py scripts/deployment_runtime.py scripts/protected_migration.py scripts/probe.php
+chmod 0600 scripts/approval_validation.py scripts/deployment_runtime.py scripts/protected_migration.py scripts/probe.php scripts/backup_database.py
 bash -n scripts/activate-release.sh
 bash -n scripts/rollback.sh
 ```
@@ -197,8 +208,11 @@ cd /opt/bunyan
 test "$(git branch --show-current)" = main
 test -z "$(git status --porcelain)"
 git fetch origin
-git merge --ff-only 040ba280e6ddeb5cf8da7eb274097f2a73067411
-test "$(git rev-parse HEAD)" = 040ba280e6ddeb5cf8da7eb274097f2a73067411
+read -r -p 'Approved final release full SHA (known after merge): ' requested_candidate
+[[ "$requested_candidate" =~ ^[a-f0-9]{40}$ ]]
+git merge --ff-only "$requested_candidate"
+candidate=$(git rev-parse --verify 'HEAD^{commit}')
+test "$candidate" = "$requested_candidate"
 /opt/bunyan-deploy/scripts/build-release.sh
 ```
 
@@ -206,17 +220,68 @@ Build on a separate builder/pull reviewed immutable images instead if the verifi
 capacity budget does not support building locally. Do not deploy local mutable
 tags directly: capture their actual content IDs in the approval below.
 
-### 3. Generate, independently review and explicitly install one-time approval
+### 3. Independently approve the actual database source
+
+DATABASE() identifies the application schema within a MySQL instance.
+@@server_uuid identifies the instance, NOT a schema. Both must match, along with
+the exact container ID and immutable image ID. The fixed source is the
+bunyan-mysql-1 Compose service. Host environment variables cannot redirect it;
+the container's MYSQL_DATABASE must match the independently approved schema.
+
+Capture observations WITHOUT approving them:
+
+```bash
+/usr/bin/python3 -B /opt/bunyan-deploy/scripts/protected_migration.py database-identity-inputs \
+  --approval email-outbox-snapshot-v2 > /root/bunyan-db-source.review.json
+chmod 0600 /root/bunyan-db-source.review.json
+```
+
+Independently verify the schema from the approved application database configuration,
+the UUID from the intended MySQL server, and the container/image against the actual
+Docker service. The command cross-checks Laravel's connection with the local source,
+but observed agreement is NOT independent operator approval. Enter the verified
+tuple and named reviewer explicitly; never auto-approve observation JSON.
+Observations must be no older than one hour and still match the live source.
+
+```bash
+read -r -p 'Verified schema:server_uuid:container_id:sha256:image_hash: ' source_confirmation
+read -r -p 'Independent database reviewer: ' database_reviewer
+/usr/bin/python3 -B /opt/bunyan-deploy/scripts/protected_migration.py trust-database-identity \
+  --approval email-outbox-snapshot-v2 --file /root/bunyan-db-source.review.json \
+  --confirm-source "$source_confirmation" --approved-by "$database_reviewer"
+```
+
+This exclusively installs root-owned mode-0600
+`/opt/bunyan-deploy/approvals/email-outbox-database-source.json`. It contains
+identity/approval evidence, no passwords. Its complete file hash is bound into the
+release approval. Missing, symlinked, non-private, wrong-owner or mismatched records
+stop backups. A changed container/instance requires separate review; never rewrite
+a source receipt underneath an existing release approval or journal. Existing
+daily backups also require this source receipt after helper installation.
+
+Before dumping, the real backup path compares schema/UUID/container/image with
+this receipt AND Laravel's current database identity. It selects the exact container
+ID and explicit approved schema, rechecks schema/UUID inside that container directly
+before mysqldump, then checks identity again afterward. A stale environment cannot
+substitute another source. Each archive has a private `.receipt.json` containing
+verified source identity, trusted receipt SHA-256, archive SHA-256 and completion
+time. Deployment verifies that receipt, its journal copy, the live source and release
+binding before using the backup/restore evidence.
+
+### 4. Generate, independently review and explicitly install one-time approval
 
 The following captures actual image IDs without reading credentials:
 
 ```bash
 baseline_app=$(docker inspect -f '{{.Image}}' bunyan-app-1)
 baseline_web=$(docker inspect -f '{{.Image}}' bunyan-web-1)
-candidate_app=$(docker image inspect -f '{{.Id}}' bunyan-app:release-040ba280e6dd)
-candidate_web=$(docker image inspect -f '{{.Id}}' bunyan-web:release-040ba280e6dd)
+candidate=$(git -C /opt/bunyan rev-parse --verify 'HEAD^{commit}')
+test "$candidate" = "$requested_candidate"
+candidate_short=$(git -C /opt/bunyan rev-parse --short=12 "$candidate")
+candidate_app=$(docker image inspect -f '{{.Id}}' "bunyan-app:release-$candidate_short")
+candidate_web=$(docker image inspect -f '{{.Id}}' "bunyan-web:release-$candidate_short")
 /usr/bin/python3 -B /opt/bunyan-deploy/scripts/protected_migration.py approval-inputs \
-  --approval email-outbox-040ba280e6dd \
+  --approval email-outbox-snapshot-v2 --target "$candidate" \
   --baseline-app "$baseline_app" --baseline-web "$baseline_web" \
   --candidate-app "$candidate_app" --candidate-web "$candidate_web" \
   > /root/bunyan-email-approval.review.json
@@ -236,9 +301,9 @@ Install the protected receipt explicitly:
 
 ```bash
 /usr/bin/python3 -B /opt/bunyan-deploy/scripts/protected_migration.py install-approval \
-  --approval email-outbox-040ba280e6dd --file /root/bunyan-email-approval.review.json \
+  --approval email-outbox-snapshot-v2 --target "$candidate" --file /root/bunyan-email-approval.review.json \
   --approve-local-backup-exception \
-  --confirm a640f0e35e6d54e7af2a5b79a373c30bd8b8acd1:040ba280e6ddeb5cf8da7eb274097f2a73067411
+  --confirm "a640f0e35e6d54e7af2a5b79a373c30bd8b8acd1:$candidate"
 /opt/bunyan-deploy/scripts/activate-release.sh --check --approve-email-migration
 ```
 
@@ -246,7 +311,7 @@ Existing receipts cannot be overwritten. A changed approval cannot be substitute
 under an existing journal. Default deploy-update.sh still rejects migration changes;
 it does not propagate or invent explicit approval.
 
-### 4. Back up, restore-test, migrate and activate under ONE lock
+### 5. Back up, restore-test, migrate and activate under ONE lock
 
 ```bash
 /opt/bunyan-deploy/scripts/prepare-email-migration.sh --deploy --approve-email-migration
@@ -265,7 +330,7 @@ and scheduler/worker/web paused for inspection. It releases the lock on exit;
 use the combined --deploy path for the normal uninterrupted sequence. Explicit
 activation after prepare-only is `activate-release.sh --apply --approve-email-migration`.
 
-### 5. Validate after success
+### 6. Validate after success
 
 ```bash
 /opt/bunyan-deploy/scripts/activate-release.sh --check --approve-email-migration
@@ -287,7 +352,7 @@ Do not use a real-email test here; automatic sending remains disabled.
 
   ```bash
   /usr/bin/python3 -B /opt/bunyan-deploy/scripts/protected_migration.py abort-before-migration \
-    --approval email-outbox-040ba280e6dd
+    --approval email-outbox-snapshot-v2
   ```
 
   This requires exact absent columns/ledger and unchanged baseline schema, retains

@@ -1,7 +1,7 @@
 # Protected email migration deployment: implementation for review
 
 Status: implemented locally, **not installed or executed on production**. No
-deployment, migration, commit, push, secret change, or real email is authorized.
+production deployment, production migration, secret change, or real email is authorized.
 
 The complete operator procedure, installation commands, approval format, failure
 reconciliation and code rollback are in [docker/deploy/README.md](docker/deploy/README.md).
@@ -13,14 +13,19 @@ Its added helpers are maintained in `docker/deploy`; regenerate and check it wit
 ## Approval boundary
 
 - Baseline: `a640f0e35e6d54e7af2a5b79a373c30bd8b8acd1`.
-- Candidate: `040ba280e6ddeb5cf8da7eb274097f2a73067411`.
+- Candidate: the final full SHA resolved from the actual clean deployment target,
+  explicitly confirmed after the final merge/release exists.
 - Sole allowed addition: `database/migrations/2026_10_25_002949_add_provider_request_snapshot_to_notification_deliveries_table.php`.
 - Migration SHA-256: `85ea510df4562487ca22511395b4dfa060e7a40068c9099d76318a3ea08c96fc`.
 
 Approval binds both complete migration manifests, these full Git identities,
 immutable old/new app and web image IDs, actual image contents, protected server
 scripts/configuration hashes, scheduler unit hashes, database identity and the
-immutable MySQL restore image. All other migration changes still fail the
+immutable MySQL restore image. A separate root-protected independent source approval
+binds schema name, MySQL server UUID, exact container and image. Each backup
+persists that verified source and trust-receipt hash. Missing or mismatched
+source/backup receipts fail before DDL. Version-1 approvals are rejected.
+All other migration changes still fail the
 original guard. The operator must explicitly install the reviewed approval and
 select the protected operation; ordinary activation does not acquire an exception.
 
@@ -34,7 +39,7 @@ an interrupted or ambiguous DDL operation is never blindly rerun.
 
 The operator approved **local backups only for this one early pre-production
 migration**. The approval requires the named, expiring
-`email-outbox-040ba280e6dd-local-only` exception and an additional explicit
+`email-outbox-snapshot-v2-local-only` exception and an additional explicit
 `--approve-local-backup-exception` installation flag. Verified fresh database
 and storage archives remain mandatory. The database archive must restore into
 a new isolated MySQL container with no network, published ports, production

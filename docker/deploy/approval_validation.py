@@ -15,6 +15,10 @@ import time
 
 BASELINE = "a640f0e35e6d54e7af2a5b79a373c30bd8b8acd1"
 APPROVAL_ID = "email-outbox-snapshot-v2"
+# Historical permission compatibility only; NEVER selects a deployment target.
+LEGACY_GROUP_WRITABLE_MIGRATIONS = frozenset({
+    BASELINE, "e283958cdd3605473f990af16171fa753cfd2c56",
+})
 MIGRATION = "database/migrations/2026_10_25_002949_add_provider_request_snapshot_to_notification_deliveries_table.php"
 MIGRATION_NAME = Path(MIGRATION).stem
 MIGRATION_SHA256 = "85ea510df4562487ca22511395b4dfa060e7a40068c9099d76318a3ea08c96fc"
@@ -226,6 +230,23 @@ def validate_manifests(old, new, expected):
     require(new == {**old, MIGRATION: new[MIGRATION]}, "unapproved_migration_tree_change")
     require(digest(canonical(old)) == expected["baseline"]
             and digest(canonical(new)) == expected["candidate"], "manifest_not_approved")
+
+
+def validate_image_manifest(observed, git_manifest, release):
+    """Check image contents separately from canonical Git approval hashes.
+
+    Only the two reviewed historical releases may have 0664 instead of Git 0644.
+    Image IDs must already have been verified by image_manifest(). No other
+    permission change, file type, path change or content change is normalized.
+    """
+    require(set(observed) == set(git_manifest), "image_source_manifest_mismatch")
+    for path, expected in git_manifest.items():
+        actual = observed[path]
+        require(set(actual) == {"sha256", "mode"} and actual["sha256"] == expected["sha256"],
+                "image_source_manifest_mismatch")
+        compatible = (release in LEGACY_GROUP_WRITABLE_MIGRATIONS
+                      and expected["mode"] == 0o644 and actual["mode"] == 0o664)
+        require(actual["mode"] == expected["mode"] or compatible, "image_migration_mode_not_approved")
 
 
 def schema_state(probe):

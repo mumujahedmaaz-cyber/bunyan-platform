@@ -292,12 +292,11 @@ def main():
             identity = running_database_identity()
             verify_database_source(trusted["source"], identity)
             source = trusted["source"]
-            manifests = {direction: runtime.image_manifest(images[direction + "_app"])
-                         for direction in ("baseline", "candidate")}
+            manifest_hashes = runtime.approval_manifest_hashes(candidate)
             timestamp = int(time.time())
             draft.update(version=2, id=arguments.approval, baseline=BASELINE, candidate=candidate,
                          migration_sha256=MIGRATION_SHA256,
-                         manifest_sha256={key: digest(canonical(value)) for key, value in manifests.items()},
+                         manifest_sha256=manifest_hashes,
                          database={**{key: source[key] for key in ("name", "server_uuid", "container_id")}, "restore_image": source["image"]},
                          bindings={name: digest(Path(name).read_bytes() if name.startswith(str(APP) + "/")
                                                 else secure_read(name)) for name in BINDINGS},

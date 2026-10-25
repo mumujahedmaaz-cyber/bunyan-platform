@@ -1,5 +1,10 @@
 # Protected email migration deployment
 
+For the narrowly scoped update to already-installed manifest helpers, see
+[MANIFEST_PERMISSION_FIX.md](MANIFEST_PERMISSION_FIX.md). Git migration manifests
+are canonical; Docker contents and immutable identities are independently checked.
+Only the two documented historical releases permit image mode 0664 for Git 0644.
+
 This is an implemented, **uninstalled** server-side package. No command in this
 document was run on production. Installation and deployment need separate human
 approval. Keep `EMAIL_OUTBOX_ENABLED=false`; this procedure never enables mail.

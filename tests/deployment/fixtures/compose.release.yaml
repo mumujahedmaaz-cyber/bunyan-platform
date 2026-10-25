@@ -1,0 +1,7 @@
+services:
+  app:
+    image: ${BUNYAN_APP_IMAGE:?Required}
+  worker:
+    image: ${BUNYAN_APP_IMAGE:?Required}
+  web:
+    image: ${BUNYAN_WEB_IMAGE:?Required}

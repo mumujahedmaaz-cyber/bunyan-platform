@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\NotificationDelivery;
 use App\Services\Automation\TransactionalOutboxService;
+use App\Services\Telegram\SaddadTelegramIntegration;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -32,10 +33,14 @@ class InternalAutomationController extends Controller
         $limit = (int) ($validated['limit'] ?? 20);
         $leaseSeconds = (int) ($validated['lease_seconds'] ?? 300);
 
-        $events = $this->outboxService->claimBatch($workerId, $limit, $leaseSeconds,
-            excludedEventTypes: config('services.resend.verification_consumer_enabled')
-                ? ['send_verification_email', 'dispatch_decision_batch', 'send_decision_email'] : [],
-        );
+        $excludedTypes = [SaddadTelegramIntegration::UPDATE, SaddadTelegramIntegration::CALL];
+        if (config('services.telegram.enabled')) {
+            $excludedTypes[] = SaddadTelegramIntegration::INVITE;
+        }
+        if (config('services.resend.verification_consumer_enabled')) {
+            $excludedTypes = array_merge($excludedTypes, ['send_verification_email', 'dispatch_decision_batch', 'send_decision_email']);
+        }
+        $events = $this->outboxService->claimBatch($workerId, $limit, $leaseSeconds, excludedEventTypes: $excludedTypes);
 
         return response()->json([
             'claimed_count' => $events->count(),

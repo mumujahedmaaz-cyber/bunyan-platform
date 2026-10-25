@@ -205,10 +205,14 @@ class DecisionEmailConsumer
                         $url = rtrim((string) config('app.url'), '/').route('public.workshops.attend', ['token' => $action['token']], absolute: false);
                     } else {
                         $onboardingToken = $action['token'];
+                        $botUsername = (string) config('services.telegram.bot_username');
+                        if (preg_match('/\A[A-Za-z0-9_]{5,32}\z/', $botUsername)) {
+                            $url = 'https://t.me/'.$botUsername.'?start='.$onboardingToken;
+                        }
                     }
                 }
                 $title = $application->programRun->cohort_title;
-                $text = "بُنيان\n{$title}\n{$decision}".($url ? "\nرابط الدخول إلى الورشة: {$url}" : '');
+                $text = "بُنيان\n{$title}\n{$decision}".($url ? "\nرابط متابعة القبول: {$url}" : '');
                 if ($onboardingToken !== null) {
                     $text .= "\nرمز ربط حسابك بتيليجرام عبر بوت سداد: {$onboardingToken}\nاحتفظ به لاستخدامه في خطوة الربط، ولا تشاركه مع الآخرين.";
                 }

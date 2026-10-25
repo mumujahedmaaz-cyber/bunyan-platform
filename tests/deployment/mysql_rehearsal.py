@@ -9,6 +9,7 @@ import copy
 import io
 import os
 from pathlib import Path
+import re
 import sys
 import tarfile
 import tempfile
@@ -65,6 +66,14 @@ class MySQLRehearsalTest(unittest.TestCase):
             # pinned by content ID and have neither networking nor exposed ports.
             run(["docker", "pull", "mysql:8.4"], timeout=240)
             image = decode(run(["docker", "image", "inspect", "mysql:8.4"]))[0]["Id"]
+            # Use this image's ACTUAL client/config socket default. Environment
+            # MYSQL_UNIX_PORT cannot override a socket set by an option file.
+            client_help = run(["docker", "run", "--rm", "--network", "none", "--pull", "never",
+                               "--entrypoint", "mysql", image, "--help"]).decode()
+            sockets = re.findall(r"^socket\s+(/[A-Za-z0-9_./-]+)\s*$", client_help, re.MULTILINE)
+            self.assertEqual(1, len(sockets), "MySQL image must expose one client socket default")
+            socket = Path(sockets[0])
+            self.assertNotIn("..", socket.parts)
             source_name = "bunyan-ci-mysql-" + uuid.uuid4().hex
             source = run(["docker", "run", "--detach", "--pull", "never", "--network", "none",
                           "--name", source_name, "--label", "bunyan.ci-fixture=true",
@@ -72,11 +81,10 @@ class MySQLRehearsalTest(unittest.TestCase):
                           "--env", "MYSQL_ALLOW_EMPTY_PASSWORD=yes",
                           "--env", "MYSQL_DATABASE=bunyan_audit_disposable_testing",
                           "--env", "MYSQL_USER=bunyan_ci", "--env", "MYSQL_PASSWORD=ci_only_password",
-                          "--env", "MYSQL_UNIX_PORT=/audit/mysql.sock",
-                          "--health-cmd", "mysqladmin --socket=/audit/mysql.sock ping -uroot --silent",
+                          "--health-cmd", f"mysqladmin --socket={socket} ping -uroot --silent",
                           "--health-interval", "1s", "--health-timeout", "5s", "--health-retries", "120",
-                          "--mount", f"type=bind,src={socket_dir},dst=/audit",
-                          image, "--skip-networking", "--socket=/audit/mysql.sock"]).decode().strip()
+                          "--mount", f"type=bind,src={socket_dir},dst={socket.parent}",
+                          image, "--skip-networking", "--socket=" + str(socket)]).decode().strip()
             self.addCleanup(lambda: run(["docker", "rm", "--force", "--volumes", source]))
             for attempt in range(120):
                 state = decode(run(["docker", "inspect", source]))[0]
@@ -84,7 +92,7 @@ class MySQLRehearsalTest(unittest.TestCase):
                 self.assertFalse(state["HostConfig"]["PortBindings"])
                 try:
                     run(["docker", "exec", source, "sh", "-c", 'test "$(cat /proc/1/comm)" = mysqld'], timeout=5)
-                    run(["docker", "exec", source, "mysqladmin", "--socket=/audit/mysql.sock", "ping", "-uroot", "--silent"], timeout=5)
+                    run(["docker", "exec", source, "mysqladmin", "--socket=" + str(socket), "ping", "-uroot", "--silent"], timeout=5)
                     if state["State"].get("Health", {}).get("Status") != "healthy":
                         time.sleep(1)
                         continue
@@ -102,7 +110,7 @@ class MySQLRehearsalTest(unittest.TestCase):
                            "EMAIL_OUTBOX_ENABLED": "false", "RESEND_API_KEY": "", "MAIL_MAILER": "array",
                            "QUEUE_CONNECTION": "sync", "CACHE_STORE": "array", "SESSION_DRIVER": "array",
                            "DB_CONNECTION": "mysql", "DB_HOST": "localhost", "DB_PORT": "3306",
-                           "DB_SOCKET": str(socket_dir / "mysql.sock"),
+                           "DB_SOCKET": str(socket_dir / socket.name),
                            "DB_DATABASE": "bunyan_audit_disposable_testing", "DB_USERNAME": "root", "DB_PASSWORD": ""}
 
             def php(*arguments):

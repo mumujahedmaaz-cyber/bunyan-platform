@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Exceptions\BuddyAlreadyActiveException;
+use App\Exceptions\InsufficientShieldsException;
 use App\Exceptions\WeeklyPeerHelpCapExceededException;
 use App\Models\ActiveBuddyMembership;
 use App\Models\Application;
@@ -24,6 +25,7 @@ use App\Services\Security\AccessTokenService;
 use App\Services\Telegram\SaddadTelegramBotService;
 use Carbon\Carbon;
 use Database\Seeders\SiteMetricsSeeder;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -357,6 +359,7 @@ class BootcampStreakBuddyAndBotTest extends TestCase
             'answers_json' => [],
             'email_verified_at' => now(),
             'status' => 'accepted',
+            'interview_confirmed' => true,
         ]);
 
         $tokenResult = $this->tokenService->issueToken(
@@ -448,7 +451,7 @@ class BootcampStreakBuddyAndBotTest extends TestCase
         $enrollment->update(['shields_remaining_in_stage' => 0]);
 
         // 2. Consumption at zero must be rejected
-        $this->expectException(\App\Exceptions\InsufficientShieldsException::class);
+        $this->expectException(InsufficientShieldsException::class);
         $this->streakService->consumeShieldOrGrantLeave(
             enrollment: $enrollment,
             actionType: 'shield_consumed',
@@ -497,7 +500,7 @@ class BootcampStreakBuddyAndBotTest extends TestCase
         $this->assertEquals(-1, $consumeLog->shields_delta);
 
         // 3. Second consumption must fail
-        $this->expectException(\App\Exceptions\InsufficientShieldsException::class);
+        $this->expectException(InsufficientShieldsException::class);
         $this->streakService->consumeShieldOrGrantLeave(
             enrollment: $enrollment,
             actionType: 'shield_consumed',
@@ -538,7 +541,7 @@ class BootcampStreakBuddyAndBotTest extends TestCase
         $capBlocked = false;
         try {
             $this->buddyService->awardVerifiedPeerHelpPoints($helper, $this->admin->id, 'ctx-4', 'مساعدة رابعة');
-        } catch (\App\Exceptions\WeeklyPeerHelpCapExceededException $e) {
+        } catch (WeeklyPeerHelpCapExceededException $e) {
             $capBlocked = true;
         }
         $this->assertTrue($capBlocked);
@@ -565,7 +568,7 @@ class BootcampStreakBuddyAndBotTest extends TestCase
         $lowId = min($enrollA->id, $enrollB->id);
         $highId = max($enrollA->id, $enrollB->id);
 
-        $pair = \App\Models\BuddyPair::create([
+        $pair = BuddyPair::create([
             'program_run_id' => $enrollA->program_run_id,
             'enrollment_low_id' => $lowId,
             'enrollment_high_id' => $highId,
@@ -576,13 +579,13 @@ class BootcampStreakBuddyAndBotTest extends TestCase
         // 1. Wrong slot: Attempting to insert highId into slot 'low' must be rejected by fk_active_member_low
         $lowSlotViolation = false;
         try {
-            \App\Models\ActiveBuddyMembership::create([
+            ActiveBuddyMembership::create([
                 'enrollment_id' => $highId,
                 'program_run_id' => $enrollA->program_run_id,
                 'buddy_pair_id' => $pair->id,
                 'member_slot' => 'low',
             ]);
-        } catch (\Illuminate\Database\QueryException $e) {
+        } catch (QueryException $e) {
             $lowSlotViolation = true;
             $this->assertStringContainsString('fk_active_member_low', $e->getMessage());
         }
@@ -591,20 +594,20 @@ class BootcampStreakBuddyAndBotTest extends TestCase
         // 2. Wrong slot: Attempting to insert lowId into slot 'high' must be rejected by fk_active_member_high
         $highSlotViolation = false;
         try {
-            \App\Models\ActiveBuddyMembership::create([
+            ActiveBuddyMembership::create([
                 'enrollment_id' => $lowId,
                 'program_run_id' => $enrollA->program_run_id,
                 'buddy_pair_id' => $pair->id,
                 'member_slot' => 'high',
             ]);
-        } catch (\Illuminate\Database\QueryException $e) {
+        } catch (QueryException $e) {
             $highSlotViolation = true;
             $this->assertStringContainsString('fk_active_member_high', $e->getMessage());
         }
         $this->assertTrue($highSlotViolation);
 
         // 3. Valid inserts succeed
-        $memLow = \App\Models\ActiveBuddyMembership::create([
+        $memLow = ActiveBuddyMembership::create([
             'enrollment_id' => $lowId,
             'program_run_id' => $enrollA->program_run_id,
             'buddy_pair_id' => $pair->id,
@@ -612,7 +615,7 @@ class BootcampStreakBuddyAndBotTest extends TestCase
         ]);
         $this->assertNotNull($memLow);
 
-        $memHigh = \App\Models\ActiveBuddyMembership::create([
+        $memHigh = ActiveBuddyMembership::create([
             'enrollment_id' => $highId,
             'program_run_id' => $enrollA->program_run_id,
             'buddy_pair_id' => $pair->id,
@@ -622,6 +625,6 @@ class BootcampStreakBuddyAndBotTest extends TestCase
 
         // 4. Ending pair dissolves memberships smoothly
         $this->buddyService->endBuddyPair($pair, 'إنهاء تجريبي', $this->admin->id);
-        $this->assertEquals(0, \App\Models\ActiveBuddyMembership::where('buddy_pair_id', $pair->id)->count());
+        $this->assertEquals(0, ActiveBuddyMembership::where('buddy_pair_id', $pair->id)->count());
     }
 }

@@ -43,4 +43,11 @@ return [
         'timestamp_tolerance_seconds' => (int) env('AUTOMATION_TIMESTAMP_TOLERANCE', 300),
     ],
 
+    'telegram' => [
+        'enabled' => env('TELEGRAM_BOT_ENABLED', false),
+        'bot_token' => env('TELEGRAM_BOT_TOKEN'),
+        'webhook_secret' => env('TELEGRAM_WEBHOOK_SECRET'),
+        'bot_username' => env('TELEGRAM_BOT_USERNAME'),
+    ],
+
 ];

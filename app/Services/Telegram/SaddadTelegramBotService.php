@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Telegram;
 
+use App\Exceptions\InvalidAccessTokenException;
 use App\Models\AccessToken;
 use App\Models\Application;
 use App\Models\BootcampEnrollment;
@@ -33,29 +34,40 @@ class SaddadTelegramBotService
      * @return array{student: Student, application: Application, enrollment: ?BootcampEnrollment}
      */
     public function linkStudentOnboarding(
-        string $plainToken,
+        #[\SensitiveParameter] string $plainToken,
         int $telegramChatId,
         ?string $telegramUsername = null
     ): array {
         return DB::transaction(function () use ($plainToken, $telegramChatId, $telegramUsername): array {
+            if ($telegramChatId <= 0) {
+                throw new InvalidAccessTokenException('identity_invalid');
+            }
             $token = $this->tokenService->consumeToken($plainToken, 'telegram_link_onboarding');
 
             $app = Application::where('id', $token->application_id)
                 ->lockForUpdate()
-                ->firstOrFail();
+                ->first();
+            if ($app === null) {
+                throw new InvalidAccessTokenException('not_found');
+            }
 
             $student = Student::where('id', $app->student_id)
                 ->lockForUpdate()
                 ->firstOrFail();
 
+            if (! $this->isOnboardingEligible($app) || $student->is_bot_blocked
+                || ($token->student_id !== null && $token->student_id !== $student->id)) {
+                throw new InvalidAccessTokenException('not_eligible');
+            }
+            if (($student->telegram_chat_id !== null && $student->telegram_chat_id !== $telegramChatId)
+                || Student::where('telegram_chat_id', $telegramChatId)->where('id', '!=', $student->id)->exists()) {
+                throw new InvalidAccessTokenException('identity_already_linked');
+            }
+
             $student->update([
                 'telegram_chat_id' => $telegramChatId,
                 'telegram_username_cached' => $telegramUsername,
                 'telegram_linked_at' => now(),
-            ]);
-
-            $app->update([
-                'joined_telegram_group_at' => now(),
             ]);
 
             $app->loadMissing('programRun');
@@ -95,6 +107,27 @@ class SaddadTelegramBotService
                 'enrollment' => $enrollment?->fresh(),
             ];
         });
+    }
+
+    public function isOnboardingEligible(Application $application): bool
+    {
+        $application->loadMissing(['programRun', 'enrollment']);
+
+        return $application->status === 'accepted'
+            && $application->programRun !== null
+            && ! in_array($application->programRun->status, ['cancelled', 'completed', 'draft'], true)
+            && ($application->programRun->program_type !== 'bootcamp' || $application->interview_confirmed)
+            && ($application->enrollment === null || $application->enrollment->academic_status === 'active');
+    }
+
+    public function authorizedGroupApplication(int $telegramUserId, int $groupId): ?Application
+    {
+        $applications = Application::with(['programRun', 'enrollment'])
+            ->whereHas('student', fn ($query) => $query->where('telegram_chat_id', $telegramUserId)->where('is_bot_blocked', false))
+            ->whereHas('programRun', fn ($query) => $query->where('telegram_group_id', $groupId))
+            ->where('status', 'accepted')->orderByDesc('id')->get();
+
+        return $applications->first(fn (Application $application): bool => $this->isOnboardingEligible($application));
     }
 
     /**
@@ -275,7 +308,7 @@ class SaddadTelegramBotService
         $enrollment = BootcampEnrollment::whereHas('application.student', function ($q) use ($telegramChatId): void {
             $q->where('telegram_chat_id', $telegramChatId);
         })
-            ->with(['currentStage'])
+            ->with(['currentStage', 'programRun.program'])
             ->orderByDesc('id')
             ->first();
 
@@ -289,6 +322,8 @@ class SaddadTelegramBotService
                 'shields_remaining_in_stage' => (int) $enrollment->shields_remaining_in_stage,
                 'academic_status' => $enrollment->academic_status,
                 'leave_status' => $enrollment->leave_status,
+                'program_title' => $enrollment->programRun?->program?->title ?? '',
+                'cohort_title' => $enrollment->programRun?->cohort_title ?? '',
             ];
         }
 

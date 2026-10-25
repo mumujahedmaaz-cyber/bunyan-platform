@@ -15,7 +15,7 @@ import tempfile
 from approval_validation import (APPROVAL_ID, BASELINE, COMMIT, HASH, UUID, Denied, IMAGE, MIGRATION,
                                  MIGRATION_NAME, atomic_write, canonical, decode,
                                  digest, parse_release, require, secure_directory,
-                                 secure_read, validate_manifests)
+                                 secure_read, validate_image_manifest, validate_manifests)
 
 APP = Path("/opt/bunyan")
 DEPLOY = Path("/opt/bunyan-deploy")
@@ -333,6 +333,13 @@ class UbuntuRuntime:
                             "mode": int(mode[-3:], 8)}
         return result
 
+    def approval_manifest_hashes(self, candidate):
+        # Git defines the approved tree; a build context's filesystem modes do not.
+        old, new = self.git_manifest(BASELINE), self.git_manifest(candidate)
+        hashes = {"baseline": digest(canonical(old)), "candidate": digest(canonical(new))}
+        validate_manifests(old, new, hashes)
+        return hashes
+
     def image_manifest(self, image):
         require(IMAGE.fullmatch(image), "immutable_image_required")
         require(decode(run(["docker", "image", "inspect", image]))[0]["Id"] == image, "image_identity_changed")
@@ -378,8 +385,8 @@ class UbuntuRuntime:
         old, new = self.git_manifest(BASELINE), self.git_manifest(candidate)
         validate_manifests(old, new, self.approval["manifest_sha256"])
         for direction, expected in (("baseline", old), ("candidate", new)):
-            require(self.image_manifest(self.approval["images"][direction + "_app"]) == expected,
-                    "image_source_manifest_mismatch")
+            validate_image_manifest(self.image_manifest(self.approval["images"][direction + "_app"]),
+                                    expected, BASELINE if direction == "baseline" else candidate)
             self.verify_image_source(self.approval["images"][direction + "_app"],
                                      BASELINE if direction == "baseline" else candidate)
             web = self.approval["images"][direction + "_web"]

@@ -60,7 +60,7 @@ diff --git a/scripts/approval_validation.py b/scripts/approval_validation.py
 new file mode 100644
 --- /dev/null
 +++ b/scripts/approval_validation.py
-@@ -0,0 +1,310 @@
+@@ -0,0 +1,331 @@
 +"""Fail-closed validation and durable state for the one approved email migration.
 +
 +Standard library only. No environment variable changes the production trust root.
@@ -78,6 +78,10 @@ new file mode 100644
 +
 +BASELINE = "a640f0e35e6d54e7af2a5b79a373c30bd8b8acd1"
 +APPROVAL_ID = "email-outbox-snapshot-v2"
++# Historical permission compatibility only; NEVER selects a deployment target.
++LEGACY_GROUP_WRITABLE_MIGRATIONS = frozenset({
++    BASELINE, "e283958cdd3605473f990af16171fa753cfd2c56",
++})
 +MIGRATION = "database/migrations/2026_10_25_002949_add_provider_request_snapshot_to_notification_deliveries_table.php"
 +MIGRATION_NAME = Path(MIGRATION).stem
 +MIGRATION_SHA256 = "85ea510df4562487ca22511395b4dfa060e7a40068c9099d76318a3ea08c96fc"
@@ -291,6 +295,23 @@ new file mode 100644
 +            and digest(canonical(new)) == expected["candidate"], "manifest_not_approved")
 +
 +
++def validate_image_manifest(observed, git_manifest, release):
++    """Check image contents separately from canonical Git approval hashes.
++
++    Only the two reviewed historical releases may have 0664 instead of Git 0644.
++    Image IDs must already have been verified by image_manifest(). No other
++    permission change, file type, path change or content change is normalized.
++    """
++    require(set(observed) == set(git_manifest), "image_source_manifest_mismatch")
++    for path, expected in git_manifest.items():
++        actual = observed[path]
++        require(set(actual) == {"sha256", "mode"} and actual["sha256"] == expected["sha256"],
++                "image_source_manifest_mismatch")
++        compatible = (release in LEGACY_GROUP_WRITABLE_MIGRATIONS
++                      and expected["mode"] == 0o644 and actual["mode"] == 0o664)
++        require(actual["mode"] == expected["mode"] or compatible, "image_migration_mode_not_approved")
++
++
 +def schema_state(probe):
 +    columns = probe["new_columns"]
 +    ledger = [row for row in probe["ledger"] if row["migration"] == MIGRATION_NAME]
@@ -495,7 +516,7 @@ diff --git a/scripts/deployment_runtime.py b/scripts/deployment_runtime.py
 new file mode 100644
 --- /dev/null
 +++ b/scripts/deployment_runtime.py
-@@ -0,0 +1,670 @@
+@@ -0,0 +1,677 @@
 +"""Ubuntu/Docker adapter. All subprocess failures have sanitized public errors."""
 +
 +import gzip
@@ -513,7 +534,7 @@ new file mode 100644
 +from approval_validation import (APPROVAL_ID, BASELINE, COMMIT, HASH, UUID, Denied, IMAGE, MIGRATION,
 +                                 MIGRATION_NAME, atomic_write, canonical, decode,
 +                                 digest, parse_release, require, secure_directory,
-+                                 secure_read, validate_manifests)
++                                 secure_read, validate_image_manifest, validate_manifests)
 +
 +APP = Path("/opt/bunyan")
 +DEPLOY = Path("/opt/bunyan-deploy")
@@ -831,6 +852,13 @@ new file mode 100644
 +                            "mode": int(mode[-3:], 8)}
 +        return result
 +
++    def approval_manifest_hashes(self, candidate):
++        # Git defines the approved tree; a build context's filesystem modes do not.
++        old, new = self.git_manifest(BASELINE), self.git_manifest(candidate)
++        hashes = {"baseline": digest(canonical(old)), "candidate": digest(canonical(new))}
++        validate_manifests(old, new, hashes)
++        return hashes
++
 +    def image_manifest(self, image):
 +        require(IMAGE.fullmatch(image), "immutable_image_required")
 +        require(decode(run(["docker", "image", "inspect", image]))[0]["Id"] == image, "image_identity_changed")
@@ -876,8 +904,8 @@ new file mode 100644
 +        old, new = self.git_manifest(BASELINE), self.git_manifest(candidate)
 +        validate_manifests(old, new, self.approval["manifest_sha256"])
 +        for direction, expected in (("baseline", old), ("candidate", new)):
-+            require(self.image_manifest(self.approval["images"][direction + "_app"]) == expected,
-+                    "image_source_manifest_mismatch")
++            validate_image_manifest(self.image_manifest(self.approval["images"][direction + "_app"]),
++                                    expected, BASELINE if direction == "baseline" else candidate)
 +            self.verify_image_source(self.approval["images"][direction + "_app"],
 +                                     BASELINE if direction == "baseline" else candidate)
 +            web = self.approval["images"][direction + "_web"]
@@ -1314,7 +1342,7 @@ diff --git a/scripts/protected_migration.py b/scripts/protected_migration.py
 new file mode 100644
 --- /dev/null
 +++ b/scripts/protected_migration.py
-@@ -0,0 +1,363 @@
+@@ -0,0 +1,362 @@
 +#!/usr/bin/env python3
 +"""Explicit, single-release schema preparation and code-only activation.
 +
@@ -1609,12 +1637,11 @@ new file mode 100644
 +            identity = running_database_identity()
 +            verify_database_source(trusted["source"], identity)
 +            source = trusted["source"]
-+            manifests = {direction: runtime.image_manifest(images[direction + "_app"])
-+                         for direction in ("baseline", "candidate")}
++            manifest_hashes = runtime.approval_manifest_hashes(candidate)
 +            timestamp = int(time.time())
 +            draft.update(version=2, id=arguments.approval, baseline=BASELINE, candidate=candidate,
 +                         migration_sha256=MIGRATION_SHA256,
-+                         manifest_sha256={key: digest(canonical(value)) for key, value in manifests.items()},
++                         manifest_sha256=manifest_hashes,
 +                         database={**{key: source[key] for key in ("name", "server_uuid", "container_id")}, "restore_image": source["image"]},
 +                         bindings={name: digest(Path(name).read_bytes() if name.startswith(str(APP) + "/")
 +                                                else secure_read(name)) for name in BINDINGS},

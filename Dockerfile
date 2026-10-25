@@ -41,6 +41,11 @@ WORKDIR /var/www/html
 # Copy Laravel application
 COPY . .
 
+# Git records the executable bit, not build-context group-write permissions.
+# Keep migration files deterministic and non-writable by the application user.
+RUN find database/migrations -type d -exec chmod 0755 {} + \
+    && find database/migrations -type f -exec chmod 0644 {} +
+
 # Install production dependencies
 RUN composer install \
     --no-dev \

@@ -14,10 +14,63 @@ permissions:
   contents: read
 
 jobs:
+  protected-deployment-tests:
+    name: Protected Deployment Linux Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      EMAIL_OUTBOX_ENABLED: 'false'
+      RESEND_API_KEY: ''
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup PHP for isolated migration rehearsal
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, pdo_mysql, bcmath, intl
+          coverage: none
+          tools: composer:v2
+
+      - name: Install test dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Check review patch matches implementation
+        run: python3 -B tests/deployment/regenerate_patch.py --check
+
+      - name: Test native Linux locks, journals and deployment controller
+        run: >-
+          sudo --preserve-env=GITHUB_ACTIONS,RUNNER_ENVIRONMENT,GITHUB_STEP_SUMMARY
+          /usr/bin/python3 -B tests/deployment/run_ci.py
+
+      - name: Rehearse real MySQL 8.4 backup, restore and additive migration
+        run: >-
+          sudo --preserve-env=GITHUB_ACTIONS,RUNNER_ENVIRONMENT,GITHUB_STEP_SUMMARY
+          /usr/bin/python3 -B tests/deployment/mysql_rehearsal.py
+
+      - name: Validate deployment shell syntax
+        run: |
+          for script in docker/deploy/*.sh; do bash -n "$script"; done
+          shellcheck --severity=error --exclude=SC1091 docker/deploy/*.sh
+
+      - name: Check PHP style and workflow syntax
+        run: |
+          php vendor/bin/pint --format agent docker/deploy/probe.php tests/Feature/DeploymentMetadataProbeTest.php tests/deployment/mysql_rehearsal.php
+          git diff --exit-code
+          php -r 'require "vendor/autoload.php"; Symfony\Component\Yaml\Yaml::parseFile(".github/workflows/ci.yml");'
+
   docker-build:
     name: Validate Docker Images
     runs-on: ubuntu-latest
-    needs: laravel-tests
+    needs:
+      - laravel-tests
+      - protected-deployment-tests
     timeout-minutes: 30
 
     steps:
@@ -90,6 +143,8 @@ jobs:
       QUEUE_CONNECTION: sync
       SESSION_DRIVER: array
       MAIL_MAILER: array
+      EMAIL_OUTBOX_ENABLED: 'false'
+      RESEND_API_KEY: ''
 
     steps:
       - name: Checkout repository

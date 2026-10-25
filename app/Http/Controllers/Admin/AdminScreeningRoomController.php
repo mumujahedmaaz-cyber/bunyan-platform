@@ -15,6 +15,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class AdminScreeningRoomController extends Controller
 {
@@ -49,6 +50,8 @@ class AdminScreeningRoomController extends Controller
         // Load latest notifications for the paginated application IDs
         $appIds = $applications->pluck('id')->all();
         $latestDeliveries = NotificationDelivery::whereIn('application_id', $appIds)
+            ->where('channel', 'email')
+            ->whereIn('message_type', ['decision_accepted', 'decision_rejected', 'decision_waitlisted'])
             ->orderByDesc('id')
             ->get()
             ->groupBy('application_id')
@@ -80,27 +83,40 @@ class AdminScreeningRoomController extends Controller
             ? $request->boolean('interview_confirmed')
             : null;
 
-        $service->recordDecision(
-            app: $application,
-            newStatus: $validated['status'],
-            reviewerUserId: (int) Auth::id(),
-            reason: $validated['reason'] ?? null,
-            interviewConfirmed: $interviewConfirmed,
-        );
+        $result = DB::transaction(function () use ($service, $application, $validated, $interviewConfirmed): array {
+            ProgramRun::whereKey($application->program_run_id)->lockForUpdate()->firstOrFail();
+            $service->recordDecision(
+                app: $application,
+                newStatus: $validated['status'],
+                reviewerUserId: (int) Auth::id(),
+                reason: $validated['reason'] ?? null,
+                interviewConfirmed: $interviewConfirmed,
+            );
 
-        return back()->with('success_message', "تم تحديث قرار الفرز للطلب #{$application->id} بنجاح.");
+            return $service->dispatchPendingDecisionNotifications($application->program_run_id, (int) Auth::id(), applicationIds: [$application->id]);
+        });
+
+        $message = "تم حفظ القرار. أضيف {$result['queued_count']} إشعار إلى الطابور؛ لم يُؤكد الإرسال بعد.";
+        if ($validated['status'] === 'accepted' && $application->programRun->program_type === 'bootcamp' && ! $application->fresh()->interview_confirmed) {
+            $message .= ' القبول في المعسكر يتطلب تأكيد المقابلة قبل إدراج الإشعار.';
+        }
+
+        return back()->with('success_message', $message);
     }
 
     public function bulkReject(
         ProgramRun $run,
         ApplicationScreeningService $service,
     ): RedirectResponse {
-        $rejectedCount = $service->bulkRejectRemainingUnderReview(
-            programRunId: $run->id,
-            reviewerUserId: (int) Auth::id(),
-        );
+        [$rejectedCount, $result] = DB::transaction(function () use ($service, $run): array {
+            ProgramRun::whereKey($run->id)->lockForUpdate()->firstOrFail();
+            $count = $service->bulkRejectRemainingUnderReview($run->id, (int) Auth::id());
+            $notifications = $service->dispatchPendingDecisionNotifications($run->id, (int) Auth::id(), applicationIds: Application::where('program_run_id', $run->id)->where('status', 'rejected')->pluck('id')->all());
 
-        return back()->with('success_message', "تم الرفض الجماعي للطلبات المتبقية قيد المراجعة بنجاح (العدد: {$rejectedCount}).");
+            return [$count, $notifications];
+        });
+
+        return back()->with('success_message', "تم حفظ اعتذار {$rejectedCount} طلب. أضيف {$result['queued_count']} إشعار إلى الطابور؛ لم يُؤكد الإرسال بعد.");
     }
 
     public function dispatchNotifications(
@@ -114,7 +130,7 @@ class AdminScreeningRoomController extends Controller
 
         $queuedCount = $result['queued_count'];
 
-        return back()->with('success_message', "تم إدراج {$queuedCount} إشعار قرار في طابور الإرسال بنجاح.");
+        return back()->with('success_message', "تم إدراج {$queuedCount} إشعار قرار في طابور الإرسال. تابع حالة الإشعار للتحقق من النتيجة؛ الإدراج لا يعني وصول البريد.");
     }
 
     public function confirmAttendance(

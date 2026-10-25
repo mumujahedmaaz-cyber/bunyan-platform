@@ -106,10 +106,12 @@
             <p style="font-size: 1.2rem; color: var(--accent-orange); font-weight: 700;">{{ $run->cohort_title }} <bdi dir="ltr">{{ $run->run_code }}</bdi></p>
         </div>
         <div>
-            @if($run->status === 'registration_open')
+            @if($run->registrationIsOpen())
                 <span style="background: var(--success-bg); color: var(--success); padding: 0.5rem 1rem; border-radius: 8px; font-weight: 700; font-size: 0.95rem;">
                      التسجيل متاح الآن
                 </span>
+            @elseif($run->status === 'registration_open' && $run->registration_starts_at?->isFuture())
+                <span>لم يبدأ التسجيل بعد. يفتح في <bdi>{{ $run->registration_starts_at->format('Y-m-d H:i') }} {{ config('app.timezone') }}</bdi></span>
             @elseif($run->status === 'ongoing')
                 <span style="background: var(--surface-3); color: var(--sand); padding: 0.5rem 1rem; border-radius: 8px; font-weight: 700; font-size: 0.95rem;">
                      الدفعة جارية حالياً
@@ -132,7 +134,7 @@
         </div>
     @endif
 
-    @if($run->status === 'registration_open' && $run->activeFormVersion)
+    @if($run->registrationIsOpen() && $run->activeFormVersion)
         <a href="#apply" class="btn-cta application-jump">انتقل إلى نموذج التقديم <x-icon name="arrow" /></a>
     @endif
     <div class="run-meta-grid">
@@ -164,7 +166,7 @@
 </div>
 
 <!-- Application Form or Closed Notice -->
-@if($run->status === 'registration_open' && $run->activeFormVersion)
+@if($run->registrationIsOpen() && $run->activeFormVersion)
     <div class="form-card" id="apply">
         <div class="application-steps" aria-label="مراحل التقديم"><span>01 تعبئة الطلب</span><span>02 تأكيد البريد</span><span>03 مراجعة الطلب</span></div><h2 class="section-heading">نموذج التقديم والانضمام للدفعة</h2>
         <p style="color: var(--muted-stone); margin-bottom: 2rem;">

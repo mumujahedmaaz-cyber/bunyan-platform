@@ -86,6 +86,7 @@ Route::prefix('admin')
         Route::get('runs', [AdminProgramRunController::class, 'runsIndex'])->name('runs.index')->middleware('can:manage-programs');
         Route::post('runs', [AdminProgramRunController::class, 'runsStore'])->name('runs.store')->middleware('can:manage-programs');
         Route::get('runs/{run}', [AdminProgramRunController::class, 'runsShow'])->name('runs.show')->middleware('can:manage-programs');
+        Route::patch('runs/{run}', [AdminProgramRunController::class, 'runsUpdate'])->name('runs.update')->middleware('can:manage-programs');
         Route::patch('runs/{run}/status', [AdminProgramRunController::class, 'updateStatus'])->name('runs.status.update')->middleware('can:manage-programs');
         Route::post('runs/{run}/form-versions', [AdminProgramRunController::class, 'publishFormVersion'])->name('runs.form-versions.store')->middleware('can:manage-programs');
         Route::post('runs/{run}/form-versions/clone', [AdminProgramRunController::class, 'cloneFormVersion'])->name('runs.form-versions.clone')->middleware('can:manage-programs');

@@ -127,6 +127,29 @@ class AdminProgramRunController extends Controller
         return redirect()->route('admin.runs.show', $run)->with('success_message', 'تم إنشاء الدفعة التدريبية بنجاح.');
     }
 
+    public function runsUpdate(Request $request, ProgramRun $run): RedirectResponse
+    {
+        $request->mergeIfMissing($run->only(['registration_starts_at', 'registration_ends_at', 'starts_at', 'ends_at']));
+        $validated = $request->validate([
+            'cohort_title' => 'required|string|max:200',
+            'instructor_or_lead_name' => 'nullable|string|max:150',
+            'registration_starts_at' => 'nullable|date',
+            'registration_ends_at' => 'nullable|date|after_or_equal:registration_starts_at',
+            'starts_at' => 'nullable|date',
+            'ends_at' => 'nullable|date|after_or_equal:starts_at',
+            'capacity_limit' => 'nullable|integer|min:1',
+            'live_meeting_url' => 'nullable|url|max:500',
+            'recorded_video_url' => 'nullable|url|max:500',
+        ], [
+            'registration_ends_at.after_or_equal' => 'يجب أن يكون إغلاق التسجيل بعد موعد فتحه أو مساوياً له.',
+            'ends_at.after_or_equal' => 'يجب أن تكون نهاية الدفعة بعد بدايتها أو مساوية لها.',
+            '*.date' => 'يرجى إدخال تاريخ ووقت صالحين.',
+        ]);
+        $run->update($validated);
+
+        return back()->with('success_message', 'تم تحديث بيانات الدفعة ومواعيدها مع الاحتفاظ بالطلبات الحالية.');
+    }
+
     public function runsShow(ProgramRun $run): View
     {
         $run->loadMissing(['program', 'activeFormVersion']);

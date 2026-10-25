@@ -60,7 +60,7 @@ class ProgramRunController extends Controller
         $run = ProgramRun::with('activeFormVersion')
             ->where('program_id', $program->id)
             ->where('run_code', $runCode)
-            ->where('status', 'registration_open')
+            ->where('status', '!=', 'draft')
             ->firstOrFail();
 
         $validated = $request->validate([

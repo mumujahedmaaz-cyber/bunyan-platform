@@ -228,6 +228,84 @@ class CoreDomainServicesSecurityTest extends TestCase
         $this->assertNotNull($event->processed_at);
     }
 
+    public function test_outbox_claim_only_leases_requested_event_types(): void
+    {
+        $this->freezeTime();
+        $telegram = $this->outboxService->enqueueEvent('publish_weekly_leaderboard_to_telegram', 'test', 1, []);
+        $drive = $this->outboxService->enqueueEvent('provision_drive_folders', 'test', 1, []);
+        $email = $this->outboxService->enqueueEvent('send_verification_email', 'test', 1, []);
+
+        $claimed = $this->outboxService->claimBatch('email-worker', limit: 1, eventTypes: ['send_verification_email']);
+
+        $this->assertSame([$email->id], $claimed->pluck('id')->all());
+        $email->refresh();
+        $this->assertSame('processing', $email->status);
+        $this->assertNotNull($email->lease_token);
+        $this->assertSame(1, $email->attempts);
+
+        foreach ([$telegram, $drive] as $event) {
+            $event->refresh();
+            $this->assertSame('pending', $event->status);
+            $this->assertNull($event->lease_token);
+            $this->assertSame(0, $event->attempts);
+        }
+    }
+
+    public function test_outbox_event_type_filter_limits_exhausted_lease_cleanup(): void
+    {
+        $this->freezeTime();
+        $email = $this->outboxService->enqueueEvent('send_verification_email', 'test', 1, []);
+        $telegram = $this->outboxService->enqueueEvent('publish_weekly_leaderboard_to_telegram', 'test', 1, []);
+        $drive = $this->outboxService->enqueueEvent('provision_drive_folders', 'test', 1, []);
+
+        foreach ([$email, $telegram, $drive] as $event) {
+            $event->update(['attempts' => 4]);
+        }
+        $this->outboxService->claimBatch('crashed-worker', leaseSeconds: 10);
+        $telegramBefore = $telegram->refresh()->getRawOriginal();
+        $driveBefore = $drive->refresh()->getRawOriginal();
+        $this->travel(11)->seconds();
+
+        $claimed = $this->outboxService->claimBatch('email-worker', eventTypes: ['send_verification_email']);
+
+        $this->assertCount(0, $claimed);
+        $email->refresh();
+        $this->assertSame('failed_permanent', $email->status);
+        $this->assertNull($email->lease_token);
+        $this->assertNull($email->lease_expires_at);
+        $this->assertSame(5, $email->attempts);
+        $this->assertStringContainsString('exhausted', $email->last_error);
+        $this->assertSame($telegramBefore, $telegram->refresh()->getRawOriginal());
+        $this->assertSame($driveBefore, $drive->refresh()->getRawOriginal());
+
+        $this->assertCount(0, $this->outboxService->claimBatch('all-events-worker'));
+        foreach ([$telegram, $drive] as $event) {
+            $event->refresh();
+            $this->assertSame('failed_permanent', $event->status);
+            $this->assertNull($event->lease_token);
+            $this->assertNull($event->lease_expires_at);
+            $this->assertSame(5, $event->attempts);
+        }
+    }
+
+    public function test_outbox_claim_without_event_types_leases_all_event_types(): void
+    {
+        $this->freezeTime();
+        $email = $this->outboxService->enqueueEvent('send_verification_email', 'test', 1, []);
+        $telegram = $this->outboxService->enqueueEvent('publish_weekly_leaderboard_to_telegram', 'test', 1, []);
+        $drive = $this->outboxService->enqueueEvent('provision_drive_folders', 'test', 1, []);
+
+        $claimed = $this->outboxService->claimBatch('all-events-worker');
+
+        $this->assertEqualsCanonicalizing([$email->id, $telegram->id, $drive->id], $claimed->pluck('id')->all());
+        foreach ([$email, $telegram, $drive] as $event) {
+            $event->refresh();
+            $this->assertSame('processing', $event->status);
+            $this->assertNotNull($event->lease_token);
+            $this->assertSame(1, $event->attempts);
+        }
+    }
+
     // ──────────────────────────────────────────────────────────────────
     // Test 4: AuditLog Immutability
     // ──────────────────────────────────────────────────────────────────

@@ -6,6 +6,10 @@ use Illuminate\Support\Facades\Schedule;
 
 Schedule::command('bunyan:refresh-streaks')->everyMinute()->withoutOverlapping();
 
+Schedule::command('bunyan:consume-verification-emails')->everyMinute()
+    ->when(fn (): bool => (bool) config('services.resend.verification_consumer_enabled'))
+    ->withoutOverlapping(15);
+
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');

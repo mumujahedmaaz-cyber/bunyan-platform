@@ -44,10 +44,17 @@ jobs:
           context: .
           file: ./Dockerfile
           target: web
+          load: true
           push: false
           tags: bunyan-web:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Validate Nginx configuration and access-log privacy
+        run: >-
+          docker run --rm --network none --entrypoint /bin/sh
+          --mount "type=bind,source=${{ github.workspace }}/tests/nginx,target=/audit,readonly"
+          bunyan-web:ci /audit/check-access-logs.sh
 
   laravel-tests:
     name: Laravel Automated Tests

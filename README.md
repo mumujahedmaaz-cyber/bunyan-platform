@@ -90,10 +90,13 @@ After checks pass, switch the current symlink to the new release and reload the 
 
 Use a real domain in place of `your-domain.example`. This is the application block before enabling the host's managed TLS configuration; production requires a valid certificate and HTTP-to-HTTPS redirect. Confirm the PHP-FPM socket on the VM. If TLS terminates at another proxy, configure only that proxy as trusted before relying on forwarded scheme/client-IP headers.
 
+Access logging must also use the HTTP-context maps and `bunyan_safe` format in [docker/nginx/safe-logging.conf](docker/nginx/safe-logging.conf). Install that file once under the host's HTTP-level `conf.d` include before using this server block. Apply the same format to the separate Ubuntu reverse proxy, including HTTP redirect and default servers; building the web image does not update host Nginx. See [the host installation and validation instructions](docker/nginx/README.md).
+
 ```nginx
 server {
     listen 80;
     server_name your-domain.example;
+    access_log /var/log/nginx/bunyan-access.log bunyan_safe;
     root /var/www/bunyan/current/public;
     index index.php;
     charset utf-8;

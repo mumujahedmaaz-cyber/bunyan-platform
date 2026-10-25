@@ -5,6 +5,11 @@ namespace App\Providers;
 use App\Models\User;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
+use Resend\Client;
+use Resend\Transporters\HttpTransporter;
+use Resend\ValueObjects\ApiKey;
+use Resend\ValueObjects\Transporter\BaseUri;
+use Resend\ValueObjects\Transporter\Headers;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -13,7 +18,15 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(Client::class, function (): Client {
+            return new Client(new HttpTransporter(
+                new \GuzzleHttp\Client(['timeout' => 20, 'connect_timeout' => 5, 'allow_redirects' => false]),
+                BaseUri::from('api.resend.com'),
+                Headers::withAuthorization(
+                    ApiKey::from((string) config('services.resend.key'))
+                ),
+            ));
+        });
     }
 
     /**

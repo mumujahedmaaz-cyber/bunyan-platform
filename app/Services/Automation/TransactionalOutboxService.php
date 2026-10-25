@@ -42,13 +42,21 @@ class TransactionalOutboxService
      *
      * @return Collection<int, AutomationOutbox>
      */
-    public function claimBatch(string $workerId, int $limit = 20, int $leaseSeconds = 300): Collection
-    {
-        return DB::transaction(function () use ($workerId, $limit, $leaseSeconds): Collection {
+    public function claimBatch(
+        string $workerId,
+        int $limit = 20,
+        int $leaseSeconds = 300,
+        ?array $eventTypes = null
+    ): Collection {
+        return DB::transaction(function () use ($workerId, $limit, $leaseSeconds, $eventTypes): Collection {
             // 1. Permanently fail expired leases that have exhausted max_attempts
             $exhaustedEvents = AutomationOutbox::where('status', 'processing')
                 ->where('lease_expires_at', '<=', now())
                 ->whereColumn('attempts', '>=', 'max_attempts')
+                ->when(
+                    $eventTypes !== null,
+                    fn ($query) => $query->whereIn('event_type', $eventTypes)
+                )
                 ->lock('FOR UPDATE SKIP LOCKED')
                 ->get();
 
@@ -73,6 +81,10 @@ class TransactionalOutboxService
                         ->whereColumn('attempts', '<', 'max_attempts');
                 });
             })
+                ->when(
+                    $eventTypes !== null,
+                    fn ($query) => $query->whereIn('event_type', $eventTypes)
+                )
                 ->orderBy('available_at', 'asc')
                 ->limit($limit)
                 ->lock('FOR UPDATE SKIP LOCKED')

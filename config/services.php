@@ -20,6 +20,7 @@ return [
 
     'resend' => [
         'key' => env('RESEND_API_KEY'),
+        'verification_consumer_enabled' => env('EMAIL_OUTBOX_ENABLED', false),
     ],
 
     'ses' => [

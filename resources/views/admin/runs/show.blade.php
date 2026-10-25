@@ -38,6 +38,24 @@
 
 <nav class="section-nav" aria-label="أدوات الدفعة"><a href="#admissions-funnel">مؤشرات القبول</a><a href="#registration-builder">نموذج التسجيل</a>@if($run->program->type === 'bootcamp') @can('view-bootcamp')<a href="{{ route('admin.bootcamp.workspace', $run) }}">مساحة المعسكر <x-icon name="arrow" /></a>@endcan @endif</nav>
 <!-- Funnel Metrics -->
+<details class="card" @if($errors->hasAny(['cohort_title', 'registration_starts_at', 'registration_ends_at', 'starts_at', 'ends_at', 'capacity_limit', 'instructor_or_lead_name', 'live_meeting_url', 'recorded_video_url'])) open @endif>
+    <summary>تعديل بيانات الدفعة ومواعيد التسجيل</summary>
+    <form action="{{ route('admin.runs.update', $run) }}" method="POST" class="grid gap-4 mt-4 md:grid-cols-2">
+        @csrf
+        @method('PATCH')
+        <p class="md:col-span-2">التوقيت المستخدم: <bdi>{{ config('app.timezone') }}</bdi>. حالة فتح التسجيل تُدار من أداة تغيير الحالة الحالية.</p>
+        <div><label for="edit-cohort-title">اسم الدفعة</label><input id="edit-cohort-title" name="cohort_title" value="{{ old('cohort_title', $run->cohort_title) }}" required maxlength="200" class="form-control"></div>
+        <div><label for="edit-lead">المدرب أو المسؤول</label><input id="edit-lead" name="instructor_or_lead_name" value="{{ old('instructor_or_lead_name', $run->instructor_or_lead_name) }}" maxlength="150" class="form-control"></div>
+        @foreach(['registration_starts_at' => 'فتح التسجيل', 'registration_ends_at' => 'إغلاق التسجيل', 'starts_at' => 'بداية الدفعة', 'ends_at' => 'نهاية الدفعة'] as $field => $label)
+            <div><label for="edit-{{ $field }}">{{ $label }}</label><input id="edit-{{ $field }}" type="datetime-local" name="{{ $field }}" value="{{ old($field, $run->$field?->format('Y-m-d\TH:i')) }}" class="form-control" dir="ltr"></div>
+        @endforeach
+        <div><label for="edit-capacity">عدد المقاعد</label><input id="edit-capacity" name="capacity_limit" type="number" min="1" value="{{ old('capacity_limit', $run->capacity_limit) }}" class="form-control"></div>
+        @foreach(['live_meeting_url' => 'رابط اللقاء المباشر', 'recorded_video_url' => 'رابط التسجيل المرئي'] as $field => $label)
+            <div><label for="edit-{{ $field }}">{{ $label }}</label><input id="edit-{{ $field }}" type="url" name="{{ $field }}" value="{{ old($field, $run->$field) }}" maxlength="500" class="form-control" dir="ltr"></div>
+        @endforeach
+        <div class="md:col-span-2"><button class="btn-cta" type="submit">حفظ بيانات الدفعة</button></div>
+    </form>
+</details>
 <h3 style="font-size: 1.15rem; font-weight: 800; margin-bottom: 0.75rem; color: var(--text-earth-dark);">
     <x-icon name="chart" /> رحلة القبول في هذه الدفعة
 </h3>

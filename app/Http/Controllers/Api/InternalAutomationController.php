@@ -32,7 +32,10 @@ class InternalAutomationController extends Controller
         $limit = (int) ($validated['limit'] ?? 20);
         $leaseSeconds = (int) ($validated['lease_seconds'] ?? 300);
 
-        $events = $this->outboxService->claimBatch($workerId, $limit, $leaseSeconds);
+        $events = $this->outboxService->claimBatch($workerId, $limit, $leaseSeconds,
+            excludedEventTypes: config('services.resend.verification_consumer_enabled')
+                ? ['send_verification_email', 'dispatch_decision_batch', 'send_decision_email'] : [],
+        );
 
         return response()->json([
             'claimed_count' => $events->count(),
@@ -92,6 +95,27 @@ class InternalAutomationController extends Controller
             $lockedDelivery = NotificationDelivery::where('id', $id)->lockForUpdate()->firstOrFail();
 
             $status = $validated['status'];
+            if ($lockedDelivery->outboxEvent?->event_type === 'send_decision_email') {
+                abort_unless($lockedDelivery->provider_message_id !== null
+                    && ($validated['provider_message_id'] ?? null) === $lockedDelivery->provider_message_id
+                    && ($validated['provider_name'] ?? null) === 'resend'
+                    && in_array($status, ['delivered', 'bounced', 'failed_permanent'], true), 422);
+                if ($lockedDelivery->status === $status || in_array($lockedDelivery->status, ['bounced', 'failed_permanent'], true)
+                    || ($lockedDelivery->status === 'delivered' && $status !== 'bounced')) {
+                    return $lockedDelivery;
+                }
+                $lockedDelivery->update([
+                    'status' => $status,
+                    'delivered_at' => $status === 'delivered' ? now() : $lockedDelivery->delivered_at,
+                    'last_error' => match ($status) {
+                        'bounced' => 'email_provider_bounced',
+                        'failed_permanent' => 'email_provider_delivery_failed',
+                        default => null,
+                    },
+                ]);
+
+                return $lockedDelivery->refresh();
+            }
             $lockedDelivery->status = $status;
             $lockedDelivery->attempts_count++;
             $lockedDelivery->last_attempt_at = now();

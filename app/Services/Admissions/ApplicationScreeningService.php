@@ -147,14 +147,16 @@ class ApplicationScreeningService
         int $programRunId,
         int $triggeredByUserId,
         bool $requireInterviewForBootcamp = true,
+        ?array $applicationIds = null,
     ): array {
-        return DB::transaction(function () use ($programRunId, $triggeredByUserId, $requireInterviewForBootcamp): array {
+        return DB::transaction(function () use ($programRunId, $triggeredByUserId, $requireInterviewForBootcamp, $applicationIds): array {
             /** @var ProgramRun $programRun */
             $programRun = ProgramRun::where('id', $programRunId)->lockForUpdate()->firstOrFail();
 
             $decidedApps = Application::with(['student'])
                 ->where('program_run_id', $programRunId)
                 ->whereIn('status', ['accepted', 'waitlisted', 'rejected'])
+                ->when($applicationIds !== null, fn ($query) => $query->whereIn('id', $applicationIds))
                 ->lockForUpdate()
                 ->get();
 
@@ -215,16 +217,12 @@ class ApplicationScreeningService
                 $recipientAddress = $app->student?->email
                     ?? ($app->applicant_snapshot_json['email'] ?? null);
 
-                if (! $recipientAddress) {
-                    continue;
-                }
-
                 $delivery = NotificationDelivery::create([
                     'idempotency_key' => $idempotencyKey,
                     'student_id' => $app->student_id,
                     'application_id' => $app->id,
                     'channel' => 'email',
-                    'recipient_address' => $recipientAddress,
+                    'recipient_address' => $recipientAddress ?? '',
                     'message_type' => $messageType,
                     'status' => 'queued',
                 ]);

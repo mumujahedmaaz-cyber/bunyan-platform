@@ -59,6 +59,13 @@ class ProgramRun extends Model
         ];
     }
 
+    public function registrationIsOpen(): bool
+    {
+        return $this->status === 'registration_open'
+            && ($this->registration_starts_at === null || $this->registration_starts_at->lte(now()))
+            && ($this->registration_ends_at === null || $this->registration_ends_at->gte(now()));
+    }
+
     public function program(): BelongsTo
     {
         return $this->belongsTo(Program::class, 'program_id');

@@ -13,6 +13,20 @@ class ResendEmailProvider
 {
     public function __construct(private readonly Client $client) {}
 
+    public function deliveryStatus(string $messageId): ?string
+    {
+        try {
+            return match ($this->client->emails->get($messageId)->last_event) {
+                'delivered', 'opened', 'clicked' => 'delivered',
+                'bounced' => 'bounced',
+                'failed', 'suppressed', 'canceled' => 'failed_permanent',
+                default => null,
+            };
+        } catch (Throwable) {
+            throw new EmailProviderException(true, false);
+        }
+    }
+
     /**
      * @param  array{from: string, to: list<string>, subject: string, html: string, text: string}  $request
      */

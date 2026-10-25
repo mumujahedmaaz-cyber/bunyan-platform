@@ -179,11 +179,11 @@ class SafeApplicationService
     ): array {
         // Verify program run is open for registration.
         if ($programRun->status !== 'registration_open') {
-            throw new \RuntimeException('Program run is not open for registration.');
+            throw ValidationException::withMessages(['registration' => 'التسجيل غير متاح لهذه الدفعة حالياً.']);
         }
 
         if ($programRun->active_form_version_id === null) {
-            throw new \RuntimeException('No active form version configured for this program run.');
+            throw ValidationException::withMessages(['registration' => 'نموذج التسجيل غير متاح حالياً. يرجى المحاولة لاحقاً.']);
         }
 
         $programRun->loadMissing('activeFormVersion');
@@ -196,11 +196,11 @@ class SafeApplicationService
         $now = now();
 
         if ($programRun->registration_starts_at !== null && $now->lt($programRun->registration_starts_at)) {
-            throw new \RuntimeException('Registration has not started yet.');
+            throw ValidationException::withMessages(['registration' => 'لم يبدأ التسجيل بعد. يرجى العودة في موعد فتح التسجيل.']);
         }
 
         if ($programRun->registration_ends_at !== null && $now->gt($programRun->registration_ends_at)) {
-            throw new \RuntimeException('Registration has ended.');
+            throw ValidationException::withMessages(['registration' => 'انتهت فترة التسجيل لهذه الدفعة.']);
         }
 
         $emailNorm = strtolower(trim($applicantData['email']));

@@ -30,7 +30,7 @@ class AdminOverviewController extends Controller
             'pending' => AutomationOutbox::where('status', 'pending')->count(),
             'processing' => AutomationOutbox::where('status', 'processing')->count(),
             'failed_permanent' => AutomationOutbox::where('status', 'failed_permanent')->count(),
-            'notification_failed' => NotificationDelivery::whereIn('status', ['failed_retryable', 'failed_permanent'])->count(),
+            'notification_failed' => NotificationDelivery::whereIn('status', ['failed_retryable', 'failed_permanent', 'bounced'])->count(),
             'notification_ambiguous' => NotificationDelivery::where('status', 'ambiguous_needs_review')->count(),
         ];
 

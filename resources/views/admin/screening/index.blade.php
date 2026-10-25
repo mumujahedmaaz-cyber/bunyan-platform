@@ -31,7 +31,7 @@
         </form>
 
         <!-- Dispatch Notifications -->
-        <form action="{{ route('admin.runs.dispatch-notifications', $run) }}" method="POST" onsubmit="return confirm('هل ترغب في إرسال إشعارات القرارات (قبول / انتظار / اعتذار) فوراً عبر البريد والتيليجرام إلى جميع المتقدمين الذين لم تُرسل لهم إشعارات بعد؟');">
+        <form action="{{ route('admin.runs.dispatch-notifications', $run) }}" method="POST" onsubmit="return confirm('هل ترغب في إرسال إشعارات القرارات (قبول / انتظار / اعتذار) في طابور البريد الإلكتروني إلى جميع المتقدمين الذين لم تُرسل لهم إشعارات بعد؟');">
             @csrf
             <button type="submit" class="btn-cta">
                 <x-icon name="mail" /> جدولة وإرسال إشعارات القرارات
@@ -160,14 +160,10 @@
                         <td style="font-size: 0.8rem;">
                             @php $d = $latestDeliveries->get($app->id); @endphp
                             @if($d)
-                                @if($d->status === 'delivered')
-                                    <span style="color: var(--success); font-weight: 700;"><x-icon name="check" /> وصل ({{ $d->channel }})</span>
-                                @elseif($d->status === 'sent')
-                                    <span style="color: var(--sand);">قيد الإرسال</span>
-                                @elseif(str_starts_with($d->status, 'failed'))
-                                    <span style="color: var(--danger); font-weight: 700;"><x-icon name="close" /> تعثر الإرسال</span>
-                                @else
-                                    <span style="color: var(--muted-stone);">{{ $d->status }}</span>
+                                <span>{{ $d->statusLabel() }}</span>
+                                <div class="text-sm">إشعار #{{ $d->id }} · المحاولات: {{ $d->attempts_count }}</div>
+                                @if($d->failureGuidance())
+                                    <p class="text-sm">{{ $d->failureGuidance() }}</p>
                                 @endif
                             @else
                                 <span style="color: var(--muted-stone);">لم يُرسل بعد</span>

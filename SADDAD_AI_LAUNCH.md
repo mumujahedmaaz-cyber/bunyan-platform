@@ -1,8 +1,8 @@
 # Saddad public assistant launch handoff
 
-## Hybrid router extension — disabled until live verification
+## Hybrid router extension â€” disabled until live verification
 
-Priority is **Gemini → Groq → OpenRouter free → Ollama**. Each request reserves the highest-priority eligible provider with remaining capacity. Simultaneous requests use that same provider up to its configured concurrency; there is no round-robin or speculative parallel fan-out. Every new reservation starts from the top, including after a lower-priority failure when an earlier cooldown has expired. An already running successful request is not cancelled or duplicated when a preferred provider recovers.
+Priority is **Gemini â†’ Groq â†’ OpenRouter free â†’ Ollama**. Each request reserves the highest-priority eligible provider with remaining capacity. Simultaneous requests use that same provider up to its configured concurrency; there is no round-robin or speculative parallel fan-out. Every new reservation starts from the top, including after a lower-priority failure when an earlier cooldown has expired. An already running successful request is not cancelled or duplicated when a preferred provider recovers.
 
 One additive migration, `2026_10_26_113102_create_saddad_ai_providers_table.php`, creates four fixed provider-state rows. All four rows are locked in stable order before admission. They contain quota counters, response-derived rate-limit hints, cooldowns and short-lived UUID leases; **no API keys, prompts, Telegram IDs or student data**. All workers must use the same MySQL database. Do not clear/reset these rows during a quota period or rotate credentials to evade limits. Use dedicated project/organization/account credentials: Gemini quotas are project-wide, Groq limits are organization-wide, and OpenRouter free limits are account-wide. Other applications sharing those accounts can consume quota Saddad cannot see until a provider response reports it.
 
@@ -44,7 +44,7 @@ SADDAD_OPENROUTER_PRIORITY=30
 
 Lower priority numbers run first among clouds; Ollama is always last regardless of priority settings. Gemini is restricted to `gemini-2.5-flash-lite`; Groq to `llama-3.1-8b-instant`. OpenRouter requires an explicitly verified `vendor/model:free` ID; blank, automatic routers, paid IDs and fallback model lists are rejected. OpenRouter requests include `provider.max_price` of zero for prompt/completion/request/image and `allow_fallbacks=false`.
 
-**Gemini and Groq have no per-request “free only” billing flag.** Their same model IDs can be billed when used with a paid account. The application therefore requires dedicated **non-billable** credentials and explicit `NONBILLABLE_CONFIRMED=true` before either is eligible. Verify Gemini's project has no billing attached and Groq's organization remains on its free plan with no paid spend path. Never set confirmation merely because a model advertises a free tier. OpenRouter should use a dedicated account with no auto-top-up/BYOK paid credentials. The code prevents paid model routing, but cannot guarantee zero charges if an operator changes upstream billing after verification; if non-billable accounts cannot be guaranteed, keep Gemini/Groq disabled and use zero-price OpenRouter/local only. This boundary is explicit, not an application-level claim that local counters control upstream billing.
+**Gemini and Groq have no per-request â€œfree onlyâ€‌ billing flag.** Their same model IDs can be billed when used with a paid account. The application therefore requires dedicated **non-billable** credentials and explicit `NONBILLABLE_CONFIRMED=true` before either is eligible. Verify Gemini's project has no billing attached and Groq's organization remains on its free plan with no paid spend path. Never set confirmation merely because a model advertises a free tier. OpenRouter should use a dedicated account with no auto-top-up/BYOK paid credentials. The code prevents paid model routing, but cannot guarantee zero charges if an operator changes upstream billing after verification; if non-billable accounts cannot be guaranteed, keep Gemini/Groq disabled and use zero-price OpenRouter/local only. This boundary is explicit, not an application-level claim that local counters control upstream billing.
 
 Optional local ceilings per cloud provider (prefix `SADDAD_GEMINI_`, `SADDAD_GROQ_`, `SADDAD_OPENROUTER_`):
 
@@ -60,52 +60,9 @@ Concurrency is clamped to three globally and one for Ollama. Lower these limits 
 
 Official references used for integration: [Gemini rate limits and Pacific daily reset](https://ai.google.dev/gemini-api/docs/rate-limits), [Gemini pricing/free-tier distinction](https://ai.google.dev/gemini-api/docs/pricing), [Groq rate-limit header semantics](https://console.groq.com/docs/rate-limits), [Groq OpenAI-compatible API](https://console.groq.com/docs/openai), [OpenRouter quota/reset behavior](https://openrouter.ai/docs/api/reference/limits), [OpenRouter zero maximum price routing](https://openrouter.ai/docs/guides/routing/provider-selection#max-price). Limits/model availability can change; review the dedicated accounts before activation.
 
-### Minimal hybrid production update (operator only; not executed)
+### Hybrid release order
 
-Use the **existing approved release/image and migration process**, including backup/recovery review. It must authorize the new provider-state migration in addition to the earlier Saddad gate migration if that is not yet installed; neither is covered by the existing email-only approval. No deployment guard was modified or bypassed. Docker/service names and external model volume stay as configured below.
-
-**Protected-workflow compatibility: blocked pending a separately reviewed Saddad migration path.** `docker/deploy/activate-release.sh` rejects any migration-tree difference. `docker/deploy/approval_validation.py` additionally requires the candidate tree to equal the baseline plus exactly the existing email snapshot migration; these two new files cannot pass that approval. An ordinary approval flag or the old email receipt cannot authorize this release. Before production deployment, explicitly approve a scoped workflow extension/procedure for both Saddad migrations, bound to the final baseline/candidate commit IDs, canonical migration hashes and immutable release images, with the existing backup/restore rehearsal, ledger and table checks. Keep the current guards intact until that separate review is complete. The commands below are conditional operator steps after this prerequisite, not a way to bypass it.
-
-Canonical Git-blob SHA-256 values for migration approval review:
-
-| Migration | SHA-256 |
-| --- | --- |
-| `2026_10_26_105554_create_saddad_ai_gate_table.php` | `e79e49094f5989a2beba91ab943db986f54fdbf3596e1f1b88bf7df52ceb8211` |
-| `2026_10_26_113102_create_saddad_ai_providers_table.php` | `2b84940ec810360d916c773c699fbb677d9171e1c2319967b53acbb085bc7c39` |
-
-Both files only create new Saddad tables and initial guard/provider rows; they do not alter existing student/application tables. Their `down()` methods drop the new tables and their state, so production rollback should disable AI and retain the additive tables rather than invoke destructive migration rollback. Approval must use the actual final merged release, not a temporary PR head.
-
-With the reviewed new application image and existing Compose/release variables loaded, use the existing `dc` Bash array defined in the original installation section. These are the incremental commands once the release process has approved/installed this source/image and migration:
-
-```bash
-# Stop the old AI workers so old local-only code cannot bypass router reservations.
-"${dc[@]}" stop saddad-worker
-
-# Apply only the reviewed pending migrations, with AI still disabled in server env.
-"${dc[@]}" run --rm --no-deps -T app php artisan migrate --force
-
-# Configure the reviewed free credentials, confirmations and account limits in
-# .env.production. Explicitly enable only the providers to be verified, while
-# keeping SADDAD_AI_ENABLED=false. Do not put keys on a shell command line.
-"${dc[@]}" run --rm --no-deps -T app php artisan bunyan:saddad-check --router
-
-# One explicit probe per enabled provider; each consumes its normal reserved quota.
-"${dc[@]}" run --rm --no-deps -T app php artisan bunyan:saddad-check --provider=gemini --probe
-"${dc[@]}" run --rm --no-deps -T app php artisan bunyan:saddad-check --provider=groq --probe
-"${dc[@]}" run --rm --no-deps -T app php artisan bunyan:saddad-check --provider=openrouter --probe
-"${dc[@]}" run --rm --no-deps -T app php artisan bunyan:saddad-check --provider=ollama --probe
-
-# Start the three bounded AI workers only after the approved release has the
-# same disabled setting and current configuration. No model download is needed.
-"${dc[@]}" up -d --no-build --no-deps --scale saddad-worker=3 saddad-worker
-"${dc[@]}" exec -T app php artisan bunyan:saddad-check --router
-```
-
-Run only probes for explicitly enabled/configured providers. `--router` is read-only with respect to provider APIs: it prints eligible names and sanitized local active/quota/cooldown state, never keys. A provider probe is scoped to that provider, uses public Bunyan text and **does not silently fall back**, so a passing local result cannot mask broken cloud credentials. The existing default `--probe` command still tests Ollama, now through the same capacity router.
-
-After all live probes and Telegram acceptance checks pass and the operator approves activation, change `SADDAD_AI_ENABLED=true`, recreate app and AI workers with the approved release/configuration, refresh cached configuration and restart workers through that process. A mere worker restart does not reload changed Compose environment variables; recreate affected services. Keep normal bot workers and scheduler running. For rollback, disable AI and stop the AI workers; retain the additive provider/gate tables and quota state. Do not roll back/drop the tables or clear leases during active requests. To disable one provider, set only its `ENABLED=false`, then refresh/recreate configuration normally; the next request reevaluates the remaining priority list.
-
-If deploying immutable cached configuration, ensure the newly built image does not bake old keys/flags into `bootstrap/cache/config.php`; reload environment-derived config as part of the approved release. A CLI probe must use the same image/environment/cache as the workers it verifies. A three-worker configuration requires 3×256 MB worker memory limits; Ollama retains its separate 3 GB memory limit.
+Deploy the approved application with AI disabled through the protected Saddad procedure below. It applies both reviewed migrations under the deployment lock and verifies the new tables and existing data. Provider credentials, bounded probes, Compose adoption and AI workers belong to the later activation step after this disabled release passes verification.
 
 ### Additional hybrid acceptance checks
 
@@ -122,7 +79,7 @@ If deploying immutable cached configuration, ensure the newly built image does n
 
 - Visitor menu: about Bunyan, published bootcamps/workshops, current registration windows and official links, Ask Saddad.
 - Existing onboarding tokens, `/home`, stage/points information, invitations, group admission and help remain in the existing integration. Visitors do not see the student invitation button.
-- `/ask سؤال` or plain text while AI is enabled asks Saddad. Empty `/ask` explains how to ask without personal data.
+- `/ask ط³ط¤ط§ظ„` or plain text while AI is enabled asks Saddad. Empty `/ask` explains how to ask without personal data.
 - Registration, dates, admission requirements and certificates bypass inference. The response shows authoritative current run dates/status and links to each public page for requirements, learning outcomes and certificate terms; it explicitly declines to confirm unpublished terms. It never treats a date in a knowledge document as current availability.
 - Other questions retrieve small excerpts from approved public knowledge and published program descriptions/content. The selected provider chooses relevant source IDs. Laravel renders the original approved Arabic excerpts and their sources. Model-generated prose, URLs and facts are never trusted or displayed. This deliberately extractive release prevents invented promises or deadlines; it is not a general chatbot.
 - No student record, enrollment, conversation history or home-dashboard payload enters the prompt. Only the bounded question and public source fields are sent. Obvious personal identifiers, secret/token-shaped strings, prompt-injection phrases and common off-topic questions are rejected first. Users must still be told not to type personal information.
@@ -130,7 +87,7 @@ If deploying immutable cached configuration, ensure the newly built image does n
 
 ## Knowledge management workflow
 
-Open **معرفة سداد العامة** in the admin sidebar (`/admin/saddad/knowledge`). Access uses the existing active-admin middleware and `approve-knowledge-base` permission: super admin, program manager, mentor or documentation staff.
+Open **ظ…ط¹ط±ظپط© ط³ط¯ط§ط¯ ط§ظ„ط¹ط§ظ…ط©** in the admin sidebar (`/admin/saddad/knowledge`). Access uses the existing active-admin middleware and `approve-knowledge-base` permission: super admin, program manager, mentor or documentation staff.
 
 1. Copy verified public Arabic text from Bunyan's official materials. Provide its title and an HTTPS source URL on the configured Bunyan host.
 2. Paste up to 6000 characters or upload a UTF-8 `.txt`/`.md` excerpt up to 24 KB. For PDFs/office documents, extract and review their text first, then paste/upload the approved text. There is no remote downloader, PDF parser or OCR in this lightweight release.
@@ -197,54 +154,89 @@ The last three values are installation-specific, not literal image/volume names 
 
 The supplied Ollama version `0.40.11` has not been verified against the running container. Do not silently replace it with another version. Native thinking control was introduced in Ollama's [thinking API announcement](https://ollama.com/blog/thinking); verify actual behavior rather than assuming support from a reported version. `bunyan:saddad-check --probe` performs one real bounded `/api/chat` request with `think=false`, refuses thinking/non-JSON/incomplete output, and uses the same inference lock. A failure blocks activation and needs investigation or a separately reviewed pinned upgrade.
 
-## Minimal operator commands (not executed here)
+## PR #5: protected production deployment
 
-Production is `/opt/bunyan`, project `bunyan`, with the existing `/opt/bunyan-deploy/compose.release.yaml` override. The repository's activation script deliberately refuses new migrations. A first Saddad installation now requires the gate migration (`2026_10_26_105554_create_saddad_ai_gate_table.php`) and provider-state migration (`2026_10_26_113102_create_saddad_ai_providers_table.php`); an installed local-only Saddad needs only the latter. The existing email-only migration approval is not authorization for either. Complete the existing manual migration review, backup/recovery review and new release/image approval first. Do not bypass those guards or reuse an old email-only receipt.
+The ordinary `activate-release.sh` migration guard remains unchanged. The Saddad profile uses the same protected lock, root-only receipt and journal, bound configuration, exact Git and image manifests, trusted database identity, verified database/storage backups, isolated backup restore, maintenance/drain, activation checks and code-only rollback. The email profile and its existing approval ID remain available. Installing changed shared helpers changes their binding hashes; finish any in-progress email approval before installing this update and retain protected copies of prior helper bytes and receipts for recovery.
 
-After that approval and installation of the reviewed release, these are the minimal Compose/runtime steps. Run in Bash on the server with `.env.production` values above filled in and reviewed release image variables exported for the release override. This is an operator sequence, not an unattended production deployment script:
+The approved migration set is exactly:
+
+| File | Committed SHA-256 |
+| --- | --- |
+| `database/migrations/2026_10_26_105554_create_saddad_ai_gate_table.php` | `e79e49094f5989a2beba91ab943db986f54fdbf3596e1f1b88bf7df52ceb8211` |
+| `database/migrations/2026_10_26_113102_create_saddad_ai_providers_table.php` | `2b84940ec810360d916c773c699fbb677d9171e1c2319967b53acbb085bc7c39` |
+
+Both are additive. A partial application halts for manual reconciliation and never retries DDL automatically. Code rollback retains the tables, seed rows, ledger and existing data. Do not run `migrate:rollback`, `migrate:fresh`, remove volumes or prune images. A baseline with either Saddad migration already applied needs a separately reviewed transition; this profile accepts exactly both additions.
+
+### Operator sequence on Ubuntu (not executed here)
+
+Run as root on the reviewed production host **after PR #5 is merged**. Confirm that the existing trusted database-source receipt still matches the actual MySQL service; its independent approval process is in `docker/deploy/README.md` if absent. Keep `SADDAD_AI_ENABLED=false` in `.env.production` and effective app/worker configuration before generating the approval. Configure no provider keys or workers yet. The existing release and storage volumes stay in place. The `build-release.sh` command is the site's existing reviewed builder; capture immutable image IDs after it finishes.
+
+```bash
+sudo -i
+umask 077
+cd /opt/bunyan
+test "$(git branch --show-current)" = main
+test -z "$(git status --porcelain)"
+git fetch origin
+git merge --ff-only origin/main
+candidate=$(git rev-parse --verify 'HEAD^{commit}')
+sha256sum --check <<'HASHES'
+e79e49094f5989a2beba91ab943db986f54fdbf3596e1f1b88bf7df52ceb8211  database/migrations/2026_10_26_105554_create_saddad_ai_gate_table.php
+2b84940ec810360d916c773c699fbb677d9171e1c2319967b53acbb085bc7c39  database/migrations/2026_10_26_113102_create_saddad_ai_providers_table.php
+HASHES
+/opt/bunyan-deploy/scripts/build-release.sh
+```
+
+Review the final commit, the active release record, the two-file migration diff, the production AI flag and the installed helper changes. Install only the reviewed controller files into the existing root-owned scripts directory. Keep the previous versions in a root-only recovery copy; never change an existing approval receipt or journal to match new code.
 
 ```bash
 cd /opt/bunyan
-
-# Read-only inventory before changing the existing standalone container.
-docker inspect --format '{{.Config.Image}} {{.Image}}' saddad-ai
-docker inspect --format '{{range .Mounts}}{{println .Type .Name .Source .Destination}}{{end}}' saddad-ai
-docker inspect --format '{{json .HostConfig.PortBindings}}' saddad-ai
-
-# Use the reviewed app/web image references from the approved release.
-export BUNYAN_APP_IMAGE='REPLACE_WITH_REVIEWED_NEW_APPLICATION_IMAGE'
-export BUNYAN_WEB_IMAGE='REPLACE_WITH_REVIEWED_NEW_WEB_IMAGE'
-dc=(docker compose --project-name bunyan --env-file .env.production --env-file .env.mysql
-    -f compose.yaml -f /opt/bunyan-deploy/compose.release.yaml -f compose.saddad.yaml
-    --profile saddad)
-"${dc[@]}" config --quiet
-
-# Only after explicit approval of this migration and a verified backup.
-"${dc[@]}" run --rm --no-deps -T app php artisan migrate --force
-
-# One-time adoption only, after confirming the same model volume is configured.
-# Retain the stopped old container for recovery; never delete its model volume.
-docker stop saddad-ai
-docker rename saddad-ai saddad-ai-before-compose
-"${dc[@]}" up -d --no-build --no-deps saddad-ai
-
-# Probe from the reviewed app image on bunyan_backend before enabling AI.
-"${dc[@]}" run --rm --no-deps -T app php artisan bunyan:saddad-check --probe
-
-# After a passing probe: change only SADDAD_AI_ENABLED=true in .env.production.
-# Activate app/web/ordinary worker through the approved release process, then:
-"${dc[@]}" up -d --no-build --no-deps saddad-worker
-"${dc[@]}" exec -T app php artisan config:cache
-"${dc[@]}" exec -T app php artisan queue:restart
-docker inspect --format '{{json .HostConfig.PortBindings}}' saddad-ai
-"${dc[@]}" logs --tail=30 saddad-worker
+install -d -o root -g root -m 0700 /root/bunyan-deploy-before-saddad
+cp -a /opt/bunyan-deploy/scripts/deployment_runtime.py /opt/bunyan-deploy/scripts/protected_migration.py /opt/bunyan-deploy/scripts/backup_database.py /root/bunyan-deploy-before-saddad/
+install -o root -g root -m 0600 docker/deploy/deployment_runtime.py docker/deploy/protected_migration.py docker/deploy/backup_database.py docker/deploy/saddad_approval.py docker/deploy/saddad_runtime.py docker/deploy/saddad_migration.py docker/deploy/saddad_probe.php /opt/bunyan-deploy/scripts/
+install -o root -g root -m 0700 docker/deploy/saddad-backup-db.sh /opt/bunyan-deploy/scripts/saddad-backup-db.sh
+baseline_app=$(docker inspect -f '{{.Image}}' bunyan-app-1)
+baseline_web=$(docker inspect -f '{{.Image}}' bunyan-web-1)
+short=$(git rev-parse --short=12 "$candidate")
+candidate_app=$(docker image inspect -f '{{.Id}}' "bunyan-app:release-$short")
+candidate_web=$(docker image inspect -f '{{.Id}}' "bunyan-web:release-$short")
+/usr/bin/python3 -B /opt/bunyan-deploy/scripts/saddad_migration.py approval-inputs --approval saddad-hybrid-ai-v1 --target "$candidate" --baseline-app "$baseline_app" --baseline-web "$baseline_web" --candidate-app "$candidate_app" --candidate-web "$candidate_web" > /root/saddad-approval.review.json
+chmod 0600 /root/saddad-approval.review.json
 ```
 
-The final port binding output must be `{}`/`null`, with no host binding for 11434. Confirm internal-network resolution, memory/CPU limits and model availability, then perform the Telegram checks below. Subsequent routine restarts use the same Compose files; do not repeat the one-time stop/rename sequence. Compose does not remove the stopped backup unless explicitly asked.
+`approval-inputs` emits an **unapproved draft** after checking the clean `main` target, current release, exact Git migration tree, candidate image source, live database identity and disabled AI. An independent authorized operator must inspect the private JSON and supporting evidence, enter their actual `approved_by`, current UTC `approved_at` and `expires_at` (at most 24 hours later), set the matching backup-policy approver, and set each of `capacity_verified`, `recovery_keys_verified`, `backup_policy_reviewed` and `ai_disabled_confirmed` to `true` only when verified. The draft's `REVIEW_REQUIRED` and `false` values are intentional. Do not auto-fill them. There is no email local-backup exception in this Saddad approval; fresh database and storage backups plus isolated restore are mandatory.
 
-If production caches configuration at image build time, clear/rebuild it as part of the approved release before relying on changed environment values; new workers must receive the same enabled setting. If the existing activation process cannot accommodate the new table and services, obtain its migration review/update before launch; these commands do not override its policy.
+Once the human-approved JSON is saved, install and use that exact receipt. `baseline` below is the full 40-character value read from the reviewed JSON, matching the protected current release; never use a guessed or PR-head value.
 
-Rollback AI behavior: set `SADDAD_AI_ENABLED=false`, refresh app configuration through the existing release process, stop `saddad-worker`, and let existing ordinary bot workers continue. Retain the additive gate table and knowledge records. Do not run a destructive migration rollback. If reverting the container adoption, stop the Compose Ollama service before restoring/starting the retained old container, and preserve the same volume and private-network/no-published-port properties.
+```bash
+baseline=$(git rev-parse --verify "$(sed -n 's/^RELEASE=//p' /opt/bunyan-deploy/releases/current.env)^{commit}")
+/usr/bin/python3 -B /opt/bunyan-deploy/scripts/saddad_migration.py install-approval --approval saddad-hybrid-ai-v1 --file /root/saddad-approval.review.json --target "$candidate" --confirm "$baseline:$candidate"
+/usr/bin/python3 -B /opt/bunyan-deploy/scripts/saddad_migration.py check --approval saddad-hybrid-ai-v1
+/usr/bin/python3 -B /opt/bunyan-deploy/scripts/saddad_migration.py deploy --approval saddad-hybrid-ai-v1
+/usr/bin/python3 -B /opt/bunyan-deploy/scripts/saddad_migration.py check --approval saddad-hybrid-ai-v1
+/opt/bunyan-deploy/scripts/health-check.sh
+docker exec --user www-data --workdir /var/www/html bunyan-app-1 php artisan migrate:status --no-interaction
+docker exec --user www-data --workdir /var/www/html bunyan-app-1 php artisan config:show saddad.ai_enabled
+```
+
+`check` and `deploy` revalidate the receipt, release/image provenance, current database and disabled AI. The controller's private probe verifies both table definitions, five seed rows, two ledger additions and preservation of existing tables and rows. Both migrations must show `Ran`; effective `saddad.ai_enabled` must be `false`. Do not start `saddad-worker` or probe cloud providers as part of this deployment. Existing bot commands and learner journeys should then be checked using the Telegram acceptance list below.
+
+If deployment stops **before** `migration_started`, inspect the private journal and run `abort-before-migration` after resolving its stated condition. If `migration_started` is recorded, never delete the journal or rerun migrations blindly; reconcile the actual tables and ledger first. If candidate activation fails after a verified schema change, the controller attempts a code-only rollback. For an explicit code rollback, run:
+
+```bash
+/usr/bin/python3 -B /opt/bunyan-deploy/scripts/saddad_migration.py rollback --approval saddad-hybrid-ai-v1
+/usr/bin/python3 -B /opt/bunyan-deploy/scripts/saddad_migration.py check-rollback --approval saddad-hybrid-ai-v1
+```
+
+Rollback keeps both new tables and all existing data and volumes. An expired forward approval cannot prevent exact code recovery. The stopped standalone Ollama container and its model volume are not touched by this disabled application release.
+
+## Later AI activation (separate from the disabled production release)
+
+Once the disabled release is verified, use the provider configuration and test-account acceptance checks in this guide. Keep `SADDAD_AI_ENABLED=false` while configuring dedicated nonbillable accounts and running explicit, bounded provider probes. Cloud configuration flags may then be enabled individually for those probes; they do not authorize public AI activation. No provider is verified by the mocked tests.
+
+Adopting the existing standalone Ollama container into Compose is a separate reviewed service change, unnecessary for installing the two tables or the disabled application. Before adoption, record its immutable image, model mount, private network and port bindings. Reuse that exact existing external volume or reviewed bind mount; retain the stopped original container for recovery. Do not create a replacement model volume, remove volumes, pull an unreviewed image, publish 11434, or start AI workers during the disabled release. Use the persistent `compose.saddad.yaml` overlay only after reviewing the merged configuration against the actual installation.
+
+After provider probes and Telegram acceptance pass, approve public activation, refresh effective app/worker configuration through the normal release process, and start the three bounded Saddad workers using the reviewed image and overlay. Recheck the one-at-a-time Ollama limit, private endpoint and absence of published ports. For recovery, disable the master flag, stop only Saddad workers through the approved service workflow, and retain both additive tables and all existing volumes. Ordinary Telegram workers continue independently.
 
 ## Automated verification and remaining live checks
 
@@ -266,7 +258,9 @@ Original local-only verification passed **85 tests / 623 assertions**. The hybri
 
 **GitHub preparation verification:** after rebasing onto `origin/main` (`b2dfac7`), the same seven suites plus `AdmissionNotificationWorkflowTest` passed **146 tests / 927 assertions**, with the original database queue `after_commit=false` default. The existing protected-deployment suite passed **27 tests**. A read-only check of actual Git migration manifests confirmed exactly two added migrations, no edits to historical migrations, and rejection by the current email-only protected validator. `config/queue.php`, unrelated Resend edits, `New Text Document.txt` and `SADDAD_TELEGRAM_BOT_AUDIT.md` are excluded from the Saddad commit.
 
-`UI_UX_BRIEF.md` also flags apparently experimental published records (`65115ذذ`, `292+2+`) for content-owner review. This implementation preserves publication decisions and does not silently delete or hide those records. Review the actual public catalog before launch; it is authoritative input to Saddad.
+**Protected Saddad deployment verification:** the 12 focused Saddad deployment tests and 27 original email controller tests pass. The complete deployment suite passes **68 tests on Windows**, with eight Linux-only native tests skipped. The four focused Saddad Laravel suites pass **100 tests / 560 assertions**. The generated review patch matches the helper sources, the new PHP probe lints, and all deployment shell files pass Bash syntax checking. Native Linux locking/fsync and real MySQL/Docker rehearsal remain CI/operator checks; these local results do not claim a live deployment. No approval receipt was produced or installed here.
+
+`UI_UX_BRIEF.md` also flags apparently experimental published records (`65115ط°ط°`, `292+2+`) for content-owner review. This implementation preserves publication decisions and does not silently delete or hide those records. Review the actual public catalog before launch; it is authoritative input to Saddad.
 
 ## Real Telegram acceptance checklist (test bot and disposable learner first)
 

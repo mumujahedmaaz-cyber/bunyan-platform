@@ -492,7 +492,7 @@ diff --git a/scripts/backup_database.py b/scripts/backup_database.py
 new file mode 100644
 --- /dev/null
 +++ b/scripts/backup_database.py
-@@ -0,0 +1,19 @@
+@@ -0,0 +1,20 @@
 +#!/usr/bin/env python3
 +"""Protected database backup entry point shared by deployment and daily backups."""
 +
@@ -505,9 +505,10 @@ new file mode 100644
 +
 +if __name__ == "__main__":
 +    try:
-+        require(sys.platform == "linux" and os.geteuid() == 0 and len(sys.argv) == 1,
++        require(sys.platform == "linux" and os.geteuid() == 0
++                and (len(sys.argv) == 1 or sys.argv == [sys.argv[0], "--saddad"]),
 +                "root_backup_without_overrides_required")
-+        create_database_backup(DEPLOY / "backups")
++        create_database_backup(DEPLOY / "backups", "saddad" if len(sys.argv) == 2 else "email")
 +        print("Database backup completed with verified source identity.")
 +    except (Denied, OSError, ValueError, KeyError, TypeError):
 +        print("Database backup rejected; verify protected source approval and infrastructure.", file=sys.stderr)
@@ -516,7 +517,7 @@ diff --git a/scripts/deployment_runtime.py b/scripts/deployment_runtime.py
 new file mode 100644
 --- /dev/null
 +++ b/scripts/deployment_runtime.py
-@@ -0,0 +1,677 @@
+@@ -0,0 +1,696 @@
 +"""Ubuntu/Docker adapter. All subprocess failures have sanitized public errors."""
 +
 +import gzip
@@ -644,15 +645,24 @@ new file mode 100644
 +                                     "container_id": item["Id"], "image": item["Image"]})
 +
 +
-+def running_database_identity():
++def running_database_identity(profile="email"):
 +    raw = run(["docker", "exec", "-i", "--user", "www-data", "--workdir", "/var/www/html",
-+               "bunyan-app-1", "php"], data=secure_read(SCRIPTS / "probe.php"))
++               "bunyan-app-1", "php"], data=secure_read(SCRIPTS / ("saddad_probe.php" if profile == "saddad" else "probe.php")))
 +    probe = decode(raw)
 +    runtime = probe["runtime"]
-+    require(runtime["environment"] == "production" and runtime["debug"] is False
-+            and runtime["environment_flag"] == "false"
-+            and (runtime["flag"] is False or (runtime["flag"] is None and not runtime["consumer_present"])),
-+            "database_observation_requires_disabled_production_runtime")
++    require(runtime["environment"] == "production" and runtime["debug"] is False,
++            "database_observation_requires_production_runtime")
++    if profile == "email":
++        require(runtime["environment_flag"] == "false"
++                and (runtime["flag"] is False or (runtime["flag"] is None and not runtime["consumer_present"])),
++                "database_observation_requires_disabled_production_runtime")
++    elif profile == "saddad":
++        require((runtime["ai_enabled"] is False and runtime["ai_environment_flag"] == "false")
++                or (runtime["saddad_present"] is False and runtime["ai_enabled"] is None
++                    and runtime["ai_environment_flag"] in (False, None, "false")),
++                "saddad_ai_must_be_disabled")
++    else:
++        raise Denied("unknown_database_backup_profile")
 +    identity = probe["identity"]
 +    require(identity["version"].startswith("8.4."), "mysql_84_required")
 +    return identity
@@ -666,11 +676,11 @@ new file mode 100644
 +                "application_and_backup_database_differ")
 +
 +
-+def create_database_backup(directory):
++def create_database_backup(directory, profile="email"):
 +    """Used by the real backup entry point; no environment bypass or receipt argument."""
 +    trusted, trusted_hash = trusted_database_identity()
 +    source = trusted["source"]
-+    verify_database_source(source, running_database_identity())
++    verify_database_source(source, running_database_identity(profile))
 +    secure_directory(directory)
 +    descriptor, temporary = tempfile.mkstemp(prefix="bunyan-mysql-" + time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()) + ".",
 +                                            suffix=".sql.gz.partial", dir=directory)
@@ -697,7 +707,7 @@ new file mode 100644
 +            require(compressor.wait(timeout=120) == 0 and dump.wait(timeout=10) == 0, "database_dump_failed")
 +            output.flush()
 +            os.fsync(output.fileno())
-+        verify_database_source(source, running_database_identity())
++        verify_database_source(source, running_database_identity(profile))
 +        checksum = verify_backup(temporary, "database")
 +        os.rename(temporary, path)
 +        record = {"path": str(path), "sha256": checksum, "finished_at": int(time.time()),
@@ -773,13 +783,23 @@ new file mode 100644
 +
 +
 +class UbuntuRuntime:
++    baseline = BASELINE
++    bindings = BINDINGS
++    validate_manifests = staticmethod(validate_manifests)
++    validate_image_manifest = staticmethod(validate_image_manifest)
++    probe_name = "probe.php"
++    backup_database_script = "backup-db.sh"
++    migration_container_name = "bunyan-email-outbox-migration"
++    restore_container_name = "bunyan-email-backup-restore"
++    migration_paths = (MIGRATION,)
++    migration_environment = ("-e", "EMAIL_OUTBOX_ENABLED=false")
 +    def __init__(self, approval, config_directory):
 +        self.approval = approval
 +        self.config_directory = Path(config_directory)
 +        self.direction = "candidate"
 +
 +    def bind_files(self):
-+        for name in BINDINGS:
++        for name in self.bindings:
 +            path = Path(name)
 +            if name.startswith(str(APP) + "/"):
 +                # Checkout owners may be deploy users. Bytes are approval-bound,
@@ -794,7 +814,7 @@ new file mode 100644
 +        require(run(["git", "-C", APP, "branch", "--show-current"]).strip() == b"main"
 +                and not run(["git", "-C", APP, "status", "--porcelain"]).strip(), "clean_main_checkout_required")
 +        target = run(["git", "-C", APP, "rev-parse", "--verify", "HEAD^{commit}"]).decode().strip()
-+        require(COMMIT.fullmatch(target) and target not in {BASELINE, "0" * 40}, "final_candidate_required")
++        require(COMMIT.fullmatch(target) and target not in {self.baseline, "0" * 40}, "final_candidate_required")
 +        if expected is not None:
 +            require(target == expected, "candidate_checkout_changed")
 +        return target
@@ -854,9 +874,9 @@ new file mode 100644
 +
 +    def approval_manifest_hashes(self, candidate):
 +        # Git defines the approved tree; a build context's filesystem modes do not.
-+        old, new = self.git_manifest(BASELINE), self.git_manifest(candidate)
++        old, new = self.git_manifest(self.baseline), self.git_manifest(candidate)
 +        hashes = {"baseline": digest(canonical(old)), "candidate": digest(canonical(new))}
-+        validate_manifests(old, new, hashes)
++        self.validate_manifests(old, new, hashes)
 +        return hashes
 +
 +    def image_manifest(self, image):
@@ -900,14 +920,14 @@ new file mode 100644
 +
 +    def manifests(self):
 +        candidate = self.resolve_target(self.approval["candidate"])
-+        run(["git", "-C", APP, "merge-base", "--is-ancestor", BASELINE, candidate])
-+        old, new = self.git_manifest(BASELINE), self.git_manifest(candidate)
-+        validate_manifests(old, new, self.approval["manifest_sha256"])
++        run(["git", "-C", APP, "merge-base", "--is-ancestor", self.baseline, candidate])
++        old, new = self.git_manifest(self.baseline), self.git_manifest(candidate)
++        self.validate_manifests(old, new, self.approval["manifest_sha256"])
 +        for direction, expected in (("baseline", old), ("candidate", new)):
 +            validate_image_manifest(self.image_manifest(self.approval["images"][direction + "_app"]),
-+                                    expected, BASELINE if direction == "baseline" else candidate)
++                                    expected, self.baseline if direction == "baseline" else candidate)
 +            self.verify_image_source(self.approval["images"][direction + "_app"],
-+                                     BASELINE if direction == "baseline" else candidate)
++                                     self.baseline if direction == "baseline" else candidate)
 +            web = self.approval["images"][direction + "_web"]
 +            require(decode(run(["docker", "image", "inspect", web]))[0]["Id"] == web, "web_image_missing")
 +        return old
@@ -915,8 +935,8 @@ new file mode 100644
 +    def current(self):
 +        record = parse_release(secure_read(DEPLOY / "releases/current.env"))
 +        full = run(["git", "-C", APP, "rev-parse", "--verify", record["RELEASE"] + "^{commit}"]).decode().strip()
-+        require(full in {BASELINE, self.approval["candidate"]}, "active_release_not_approved")
-+        direction = "baseline" if full == BASELINE else "candidate"
++        require(full in {self.baseline, self.approval["candidate"]}, "active_release_not_approved")
++        direction = "baseline" if full == self.baseline else "candidate"
 +        for kind in ("app", "web"):
 +            actual = decode(run(["docker", "image", "inspect", record[kind.upper() + "_IMAGE"]]))[0]["Id"]
 +            require(actual == self.approval["images"][direction + "_" + kind], "recorded_image_not_approved")
@@ -940,7 +960,7 @@ new file mode 100644
 +                require(flags == ["EMAIL_OUTBOX_ENABLED=false"], "running_environment_must_disable_email")
 +
 +    def probe(self, direction=None, running=False):
-+        payload = secure_read(SCRIPTS / "probe.php")
++        payload = secure_read(SCRIPTS / self.probe_name)
 +        if running:
 +            raw = run(["docker", "exec", "-i", "--user", "www-data", "--workdir", "/var/www/html",
 +                       "bunyan-app-1", "php"], data=payload)
@@ -989,7 +1009,7 @@ new file mode 100644
 +        require(self.probe(running=True)["runtime"]["maintenance"] is False, "preexisting_maintenance_mode")
 +
 +    def assert_no_migration_container(self):
-+        existing = run(["docker", "ps", "-a", "--filter", "name=^/bunyan-email-outbox-migration$", "--format", "{{.Names}}"])
++        existing = run(["docker", "ps", "-a", "--filter", "name=^/" + self.migration_container_name + "$", "--format", "{{.Names}}"])
 +        require(not existing.strip(), "migration_container_requires_manual_reconciliation")
 +
 +    def quiesce(self, recovery=False):
@@ -1042,10 +1062,10 @@ new file mode 100644
 +        """
 +        image = self.approval["database"]["restore_image"]
 +        require(decode(run(["docker", "image", "inspect", image]))[0]["Id"] == image, "restore_image_missing")
-+        existing = run(["docker", "ps", "-a", "--filter", "name=^/bunyan-email-backup-restore$", "--format", "{{.Names}}"])
++        existing = run(["docker", "ps", "-a", "--filter", "name=^/" + self.restore_container_name + "$", "--format", "{{.Names}}"])
 +        require(not existing.strip(), "restore_container_requires_manual_review")
 +        container = run(["docker", "run", "--rm", "--detach", "--pull", "never", "--network", "none",
-+                         "--name", "bunyan-email-backup-restore", "--label", "bunyan.backup-restore=" + checksum,
++                         "--name", self.restore_container_name, "--label", "bunyan.backup-restore=" + checksum,
 +                         "--env", "MYSQL_ALLOW_EMPTY_PASSWORD=yes", image, "--skip-networking"]).decode().strip()
 +        require(re.fullmatch(r"[a-f0-9]{64}", container), "restore_container_invalid")
 +        producer = consumer = None
@@ -1102,7 +1122,7 @@ new file mode 100644
 +        baseline = self.probe(running=True)
 +        self.approved_database_source(baseline["identity"])
 +        table_names = list(baseline["table_rows"])
-+        for kind, script, pattern in (("database", "backup-db.sh", "bunyan-mysql-*.sql.gz"),
++        for kind, script, pattern in (("database", self.backup_database_script, "bunyan-mysql-*.sql.gz"),
 +                                      ("storage", "backup-storage.sh", "bunyan-storage-*.tar.gz")):
 +            before = set(directory.glob(pattern))
 +            environment = os.environ.copy()
@@ -1162,9 +1182,9 @@ new file mode 100644
 +    def migrate(self):
 +        self.assert_no_migration_container()
 +        self.compose("run", "--rm", "--no-deps", "-T", "--pull", "never",
-+                     "--name", "bunyan-email-outbox-migration",
-+                     "-e", "EMAIL_OUTBOX_ENABLED=false", "app", "php", "artisan", "migrate",
-+                     "--force", "--no-interaction", "--path=" + MIGRATION, timeout=120)
++                     "--name", self.migration_container_name, *self.migration_environment,
++                     "app", "php", "artisan", "migrate",
++                     "--force", "--no-interaction", *("--path=" + path for path in self.migration_paths), timeout=120)
 +
 +    def switch(self, direction):
 +        self.compose("up", "-d", "--no-build", "--no-deps", "--pull", "never", "--force-recreate",
@@ -1180,7 +1200,7 @@ new file mode 100644
 +    def publish(self, direction, original):
 +        # Repairable after a crash between previous.env and current.env: the
 +        # durable journal retains the exact original record and intended pair.
-+        target = {"RELEASE": (BASELINE if direction == "baseline" else self.approval["candidate"])[:12],
++        target = {"RELEASE": (self.baseline if direction == "baseline" else self.approval["candidate"])[:12],
 +                  "APP_IMAGE": self.approval["images"][direction + "_app"],
 +                  "WEB_IMAGE": self.approval["images"][direction + "_web"],
 +                  "DEPLOYED_AT": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
@@ -1342,7 +1362,7 @@ diff --git a/scripts/protected_migration.py b/scripts/protected_migration.py
 new file mode 100644
 --- /dev/null
 +++ b/scripts/protected_migration.py
-@@ -0,0 +1,362 @@
+@@ -0,0 +1,375 @@
 +#!/usr/bin/env python3
 +"""Explicit, single-release schema preparation and code-only activation.
 +
@@ -1367,12 +1387,25 @@ new file mode 100644
 +                                run, trusted_database_identity, verify_database_source)
 +
 +
++class EmailProfile:
++    baseline = BASELINE
++    migration_names = frozenset({MIGRATION_NAME})
++    validate_approval = staticmethod(validate_approval)
++    schema_state = staticmethod(schema_state)
++    validate_schema_delta = staticmethod(validate_schema_delta)
++
++    @staticmethod
++    def validate_candidate(candidate):
++        require(candidate["runtime"]["consumer_present"] is True, "candidate_consumer_missing")
++
++
 +class ProtectedDeployment:
-+    def __init__(self, approval, journal, runtime, clock=time.time):
++    def __init__(self, approval, journal, runtime, clock=time.time, profile=None):
 +        self.approval, self.journal, self.runtime, self.clock = approval, journal, runtime, clock
++        self.profile = profile or EmailProfile()
 +
 +    def validate(self, forward=True):
-+        validate_approval(self.approval, BINDINGS, now=int(self.clock()), forward=forward)
++        self.profile.validate_approval(self.approval, getattr(self.runtime, "bindings", BINDINGS), now=int(self.clock()), forward=forward)
 +        self.runtime.bind_files()
 +        self.runtime.snapshot_configuration()
 +        self.runtime.configuration()
@@ -1380,12 +1413,12 @@ new file mode 100644
 +        self.runtime.scheduler()
 +        current = self.runtime.current()
 +        candidate = self.runtime.probe(direction="candidate")
-+        require(candidate["runtime"]["consumer_present"] is True, "candidate_consumer_missing")
++        self.profile.validate_candidate(candidate)
 +        actual = self.runtime.probe(running=True) if forward else candidate
 +        require(candidate["runtime"]["key_digest"] == actual["runtime"]["key_digest"]
 +                and candidate["runtime"]["previous_key_digests"] == actual["runtime"]["previous_key_digests"],
 +                "encryption_keys_changed")
-+        ledger_names = [row["migration"] for row in actual["ledger"] if row["migration"] != MIGRATION_NAME]
++        ledger_names = [row["migration"] for row in actual["ledger"] if row["migration"] not in self.profile.migration_names]
 +        expected_names = [Path(name).stem for name in old_manifest if name.endswith(".php")]
 +        require(sorted(ledger_names) == sorted(expected_names), "historical_migration_set_changed")
 +        return current, actual
@@ -1397,23 +1430,23 @@ new file mode 100644
 +        require(before["runtime"]["key_digest"] == probe["runtime"]["key_digest"]
 +                and before["runtime"]["previous_key_digests"] == probe["runtime"]["previous_key_digests"],
 +                "encryption_keys_changed")
-+        validate_schema_delta(before, probe, require_null=not allow_new_data,
++        self.profile.validate_schema_delta(before, probe, require_null=not allow_new_data,
 +                              require_same_rows=not allow_new_data)
 +
 +    def check(self, forward=True):
 +        current, probe = self.validate(forward=forward)
 +        if self.journal.phase == "new":
-+            require(forward and current["release"] == BASELINE and schema_state(probe) == "absent",
++            require(forward and current["release"] == self.profile.baseline and self.profile.schema_state(probe) == "absent",
 +                    "unexpected_initial_schema_or_release")
 +            self.runtime.containers("baseline")
 +        else:
 +            self.runtime.containers(allow_stopped=True, allow_pair=True)
 +            if self.journal.phase in {"quiescing", "quiesced", "backup_started", "backed_up"}:
 +                require(forward, "code_rollback_requires_applied_schema_use_abort_before_migration")
-+                require(current["release"] == BASELINE and schema_state(probe) == "absent",
++                require(current["release"] == self.profile.baseline and self.profile.schema_state(probe) == "absent",
 +                        "preparation_state_changed")
 +            else:
-+                require(schema_state(probe) == "applied", "prepared_schema_missing_or_uncertain")
++                require(self.profile.schema_state(probe) == "applied", "prepared_schema_missing_or_uncertain")
 +                self.prepared(probe, allow_new_data=self.journal.phase in {
 +                    "activated", "rollback_started", "rolled_back", "resuming_candidate", "resuming_baseline"})
 +        return self.journal.phase
@@ -1421,20 +1454,20 @@ new file mode 100644
 +    def prepare(self):
 +        current, probe = self.validate()
 +        phase = self.journal.phase
-+        require(current["release"] == BASELINE, "preparation_requires_baseline_release")
++        require(current["release"] == self.profile.baseline, "preparation_requires_baseline_release")
 +        self.runtime.containers("baseline", allow_stopped=phase != "new")
 +        if phase in {"prepared", "migration_started"}:
 +            self.runtime.assert_quiesced()
 +            self.runtime.assert_no_migration_container()
 +            # A crash before invoking migrate and a rejected ALTER are also
 +            # uncertain attempts: never rerun them automatically, even if absent.
-+            require(schema_state(probe) == "applied", "migration_attempt_requires_manual_reconciliation")
++            require(self.profile.schema_state(probe) == "applied", "migration_attempt_requires_manual_reconciliation")
 +            self.prepared(probe)
 +            self.journal.record("prepared")
 +            return
 +        require(phase in {"new", "quiescing", "quiesced", "backed_up"}, "preparation_phase_requires_review")
 +        if phase == "new":
-+            require(schema_state(probe) == "absent" and not probe["runtime"]["maintenance"],
++            require(self.profile.schema_state(probe) == "absent" and not probe["runtime"]["maintenance"],
 +                    "initial_state_not_clean")
 +            require(self.runtime.scheduler() is True, "existing_scheduler_must_initially_be_active")
 +            self.runtime.initial_preflight()
@@ -1442,14 +1475,14 @@ new file mode 100644
 +        if self.journal.phase == "quiescing":
 +            self.runtime.quiesce()
 +            paused = self.runtime.probe(running=True)
-+            require(schema_state(paused) == "absent", "schema_changed_during_quiescence")
++            require(self.profile.schema_state(paused) == "absent", "schema_changed_during_quiescence")
 +            require(paused["metadata"] == self.journal.value["baseline_probe"]["metadata"]
 +                    and paused["ledger"] == self.journal.value["baseline_probe"]["ledger"],
 +                    "schema_or_ledger_changed_during_quiescence")
 +            self.journal.record("quiesced", baseline_probe=paused)
 +        self.runtime.assert_quiesced()
 +        if self.journal.phase == "quiesced":
-+            require(schema_state(self.runtime.probe(running=True)) == "absent", "schema_changed_before_backups")
++            require(self.profile.schema_state(self.runtime.probe(running=True)) == "absent", "schema_changed_before_backups")
 +            self.journal.record("backup_started")
 +            self.runtime.on_restore_container = lambda container: self.journal.record(
 +                "backup_started", restore_container_id=container)
@@ -1457,7 +1490,7 @@ new file mode 100644
 +            self.journal.record("backed_up", backups=backups)
 +        self.runtime.verify_backups(self.journal.value["backups"], self.journal.value["baseline_probe"])
 +        before = self.runtime.probe(running=True)
-+        require(schema_state(before) == "absent", "schema_changed_before_migration")
++        require(self.profile.schema_state(before) == "absent", "schema_changed_before_migration")
 +        original = self.journal.value["baseline_probe"]
 +        require(before["metadata"] == original["metadata"] and before["ledger"] == original["ledger"]
 +                and before["table_rows"] == original["table_rows"]
@@ -1501,7 +1534,7 @@ new file mode 100644
 +            self.runtime.containers("candidate")
 +            self._finish("candidate")
 +            return
-+        require(current["release"] == BASELINE, "forward_release_identity_changed")
++        require(current["release"] == self.profile.baseline, "forward_release_identity_changed")
 +        self.runtime.containers("baseline", allow_stopped=True)
 +        self.runtime.assert_quiesced()
 +        self.runtime.verify_backups(self.journal.value["backups"], self.journal.value["baseline_probe"])
@@ -1538,7 +1571,7 @@ new file mode 100644
 +        self.prepared(probe, allow_new_data=True)
 +        self.runtime.containers(allow_stopped=True, allow_pair=True)
 +        if self.journal.phase == "rolled_back":
-+            require(current["release"] == BASELINE, "rollback_release_record_changed")
++            require(current["release"] == self.profile.baseline, "rollback_release_record_changed")
 +            self.runtime.health("baseline")
 +            require(self.runtime.scheduler() is True, "scheduler_not_resumed")
 +            return
@@ -1556,7 +1589,7 @@ new file mode 100644
 +        current, probe = self.validate(forward=False)
 +        require(self.journal.phase in {"quiescing", "quiesced", "backup_started", "backed_up", "aborting", "aborted"},
 +                "cannot_abort_after_any_migration_intent")
-+        require(current["release"] == BASELINE and schema_state(probe) == "absent",
++        require(current["release"] == self.profile.baseline and self.profile.schema_state(probe) == "absent",
 +                "abort_requires_unchanged_baseline_and_absent_migration")
 +        before = self.journal.value["baseline_probe"]
 +        require(before["metadata"] == probe["metadata"] and before["ledger"] == probe["ledger"],
@@ -1569,7 +1602,7 @@ new file mode 100644
 +        self.journal.record("aborting")
 +        self.runtime.quiesce(recovery=True)
 +        self.runtime.switch("baseline")
-+        require(schema_state(self.runtime.health("baseline")) == "absent", "abort_schema_changed")
++        require(self.profile.schema_state(self.runtime.health("baseline")) == "absent", "abort_schema_changed")
 +        self.runtime.resume()
 +        self.runtime.health("baseline")
 +        self.journal.record("aborted")
@@ -1863,3 +1896,480 @@ diff --git a/scripts/rollback.sh b/scripts/rollback.sh
 -echo "Rollback completed: $RELEASE"
 +email_publish_release_records
 +echo "Code rollback completed: $RELEASE; database retained."
+diff --git a/scripts/saddad-backup-db.sh b/scripts/saddad-backup-db.sh
+new file mode 100755
+--- /dev/null
++++ b/scripts/saddad-backup-db.sh
+@@ -0,0 +1,5 @@
++#!/usr/bin/env bash
++set -Eeuo pipefail
++umask 077
++[[ "$EUID" -eq 0 && "$#" -eq 0 ]] || exit 1
++exec /usr/bin/python3 -B /opt/bunyan-deploy/scripts/backup_database.py --saddad
+diff --git a/scripts/saddad_approval.py b/scripts/saddad_approval.py
+new file mode 100644
+--- /dev/null
++++ b/scripts/saddad_approval.py
+@@ -0,0 +1,143 @@
++"""Strict approval and additive schema proof for the two Saddad AI tables."""
++
++import re
++import time
++from pathlib import Path
++
++from approval_validation import COMMIT, HASH, IMAGE, IMAGE_KEYS, UUID, canonical, digest, require
++
++APPROVAL_ID = "saddad-hybrid-ai-v1"
++MIGRATIONS = {
++    "database/migrations/2026_10_26_105554_create_saddad_ai_gate_table.php":
++        "e79e49094f5989a2beba91ab943db986f54fdbf3596e1f1b88bf7df52ceb8211",
++    "database/migrations/2026_10_26_113102_create_saddad_ai_providers_table.php":
++        "2b84940ec810360d916c773c699fbb677d9171e1c2319967b53acbb085bc7c39",
++}
++MIGRATION_NAMES = frozenset(Path(path).stem for path in MIGRATIONS)
++TABLES = frozenset({"saddad_ai_gate", "saddad_ai_providers"})
++ATTESTATIONS = frozenset({"capacity_verified", "recovery_keys_verified", "backup_policy_reviewed",
++                          "ai_disabled_confirmed"})
++APPROVAL_KEYS = {"version", "id", "baseline", "candidate", "migrations", "images",
++                 "manifest_sha256", "database", "bindings", "scheduler_sha256", "approved_by",
++                 "approved_at", "expires_at", "backup_policy", "attestations"}
++EMPTY_STATE_SHA256 = digest(b"{}")
++
++
++def validate_approval(approval, binding_names, now=None, forward=True):
++    now = int(time.time()) if now is None else now
++    require(type(approval) is dict and set(approval) == APPROVAL_KEYS, "saddad_approval_schema_invalid")
++    require(type(approval["version"]) is int and approval["version"] == 3
++            and approval["id"] == APPROVAL_ID, "saddad_approval_identity_invalid")
++    require(type(approval["baseline"]) is str and COMMIT.fullmatch(approval["baseline"])
++            and type(approval["candidate"]) is str and COMMIT.fullmatch(approval["candidate"])
++            and approval["baseline"] != approval["candidate"]
++            and approval["baseline"] != "0" * 40 and approval["candidate"] != "0" * 40,
++            "saddad_release_pair_invalid")
++    require(approval["migrations"] == MIGRATIONS, "saddad_migration_hashes_invalid")
++    require(type(approval["images"]) is dict and set(approval["images"]) == IMAGE_KEYS
++            and all(type(value) is str and IMAGE.fullmatch(value) for value in approval["images"].values()),
++            "saddad_immutable_images_required")
++    require(type(approval["manifest_sha256"]) is dict
++            and set(approval["manifest_sha256"]) == {"baseline", "candidate"}
++            and all(type(value) is str and HASH.fullmatch(value)
++                    for value in approval["manifest_sha256"].values()), "saddad_manifest_hashes_invalid")
++    require(type(approval["database"]) is dict
++            and set(approval["database"]) == {"name", "server_uuid", "restore_image", "container_id"}
++            and type(approval["database"]["name"]) is str
++            and re.fullmatch(r"[A-Za-z0-9_]+", approval["database"]["name"])
++            and type(approval["database"]["server_uuid"]) is str
++            and UUID.fullmatch(approval["database"]["server_uuid"])
++            and type(approval["database"]["container_id"]) is str
++            and HASH.fullmatch(approval["database"]["container_id"])
++            and type(approval["database"]["restore_image"]) is str
++            and IMAGE.fullmatch(approval["database"]["restore_image"]), "saddad_database_identity_invalid")
++    require(type(approval["bindings"]) is dict and set(approval["bindings"]) == set(binding_names)
++            and all(type(value) is str and HASH.fullmatch(value) for value in approval["bindings"].values()),
++            "saddad_bindings_invalid")
++    require(type(approval["scheduler_sha256"]) is dict
++            and set(approval["scheduler_sha256"]) == {"timer", "service"}
++            and all(type(value) is str and HASH.fullmatch(value)
++                    for value in approval["scheduler_sha256"].values()), "saddad_scheduler_invalid")
++    require(type(approval["approved_by"]) is str
++            and re.fullmatch(r"[A-Za-z0-9_.@-]{1,100}", approval["approved_by"])
++            and approval["approved_by"] != "REVIEW_REQUIRED", "saddad_named_approver_required")
++    require(type(approval["approved_at"]) is int and type(approval["expires_at"]) is int
++            and 0 <= approval["approved_at"] <= now
++            and approval["approved_at"] < approval["expires_at"] <= approval["approved_at"] + 86400,
++            "saddad_approval_time_invalid")
++    if forward:
++        require(now < approval["expires_at"], "saddad_approval_expired")
++    require(approval["backup_policy"] == {"mode": "verified_database_and_storage", "approved_by": approval["approved_by"]},
++            "saddad_backup_policy_not_approved")
++    require(type(approval["attestations"]) is dict and set(approval["attestations"]) == ATTESTATIONS
++            and all(value is True for value in approval["attestations"].values()),
++            "saddad_attestations_required")
++    return approval
++
++
++def validate_manifests(old, new, expected):
++    require(all(path not in old for path in MIGRATIONS), "saddad_migration_already_in_baseline")
++    require(new == {**old, **{path: {"sha256": sha, "mode": 0o644}
++                            for path, sha in MIGRATIONS.items()}}, "saddad_migration_tree_changed")
++    require(digest(canonical(old)) == expected["baseline"]
++            and digest(canonical(new)) == expected["candidate"], "saddad_manifest_not_approved")
++
++
++def state(probe):
++    present = {row["TABLE_NAME"] for row in probe["metadata"]["tables"] if row["TABLE_NAME"] in TABLES}
++    ledger = [row for row in probe["ledger"] if row["migration"] in MIGRATION_NAMES]
++    if not present and not ledger:
++        return "absent"
++    require(present == TABLES and {row["migration"] for row in ledger} == MIGRATION_NAMES
++            and len(ledger) == 2, "saddad_partial_or_duplicate_schema")
++    columns = {row["TABLE_NAME"]: [] for row in probe["metadata"]["tables"] if row["TABLE_NAME"] in TABLES}
++    for row in probe["metadata"]["columns"]:
++        if row["TABLE_NAME"] in TABLES:
++            columns[row["TABLE_NAME"]].append(row)
++    expected = {"saddad_ai_gate": {"id": "tinyint unsigned", "window": "bigint unsigned",
++                                   "admitted": "tinyint unsigned"},
++                "saddad_ai_providers": {"name": "varchar(20)", "state": "json"}}
++    for table, names in expected.items():
++        require({row["COLUMN_NAME"]: row["COLUMN_TYPE"] for row in columns[table]} == names,
++                "saddad_table_columns_invalid")
++        require(all(row["IS_NULLABLE"] == "NO" for row in columns[table]), "saddad_nullable_column_invalid")
++        indexes = [row for row in probe["metadata"]["indexes"] if row["TABLE_NAME"] == table]
++        primary = "id" if table == "saddad_ai_gate" else "name"
++        require(len(indexes) == 1 and indexes[0]["INDEX_NAME"] == "PRIMARY"
++                and indexes[0]["COLUMN_NAME"] == primary and int(indexes[0]["NON_UNIQUE"]) == 0,
++                "saddad_primary_index_invalid")
++        require(not any(row["TRIGGER_NAME"] for row in probe["metadata"]["triggers"]
++                        if row["EVENT_OBJECT_TABLE"] == table), "saddad_trigger_invalid")
++    require(probe["table_rows"].get("saddad_ai_gate") == 1
++            and probe["table_rows"].get("saddad_ai_providers") == 4, "saddad_seed_row_count_invalid")
++    return "applied"
++
++
++def _without_saddad(metadata):
++    return {kind: [row for row in rows if row.get("TABLE_NAME") not in TABLES]
++            for kind, rows in metadata.items()}
++
++
++def validate_schema_delta(before, after, require_null=True, require_same_rows=True):
++    require(before["identity"] == after["identity"], "saddad_database_identity_changed")
++    require(state(before) == "absent" and state(after) == "applied", "saddad_schema_transition_invalid")
++    require(before["metadata"] == _without_saddad(after["metadata"]), "saddad_existing_schema_changed")
++    historical = [row for row in after["ledger"] if row["migration"] not in MIGRATION_NAMES]
++    require(before["ledger"] == historical, "saddad_historical_ledger_changed")
++    added = [row for row in after["ledger"] if row["migration"] in MIGRATION_NAMES]
++    require([row["migration"] for row in added] == [Path(path).stem for path in MIGRATIONS]
++            and all(int(row["batch"]) == max((int(old["batch"]) for old in before["ledger"]), default=0) + 1
++                    for row in added)
++            and int(added[0]["id"]) > max((int(old["id"]) for old in before["ledger"]), default=0)
++            and int(added[1]["id"]) > int(added[0]["id"]), "saddad_migration_ledger_invalid")
++    if require_same_rows:
++        expected_rows = {**before["table_rows"], "migrations": before["table_rows"]["migrations"] + 2,
++                         "saddad_ai_gate": 1, "saddad_ai_providers": 4}
++        require(after["table_rows"] == expected_rows
++                and before["notification_rows"] == after["notification_rows"], "saddad_existing_rows_changed")
++    if require_null:
++        require(after["saddad_state"]["gate"] == [{"id": 1, "window": 0, "admitted": 0}]
++                and after["saddad_state"]["providers"] == [
++                    {"name": name, "state_sha256": EMPTY_STATE_SHA256}
++                    for name in sorted(("gemini", "groq", "openrouter", "ollama"))],
++                "saddad_seed_state_invalid")
+diff --git a/scripts/saddad_migration.py b/scripts/saddad_migration.py
+new file mode 100644
+--- /dev/null
++++ b/scripts/saddad_migration.py
+@@ -0,0 +1,143 @@
++#!/usr/bin/env python3
++"""Operator-approved Saddad migration using the existing durable deployment state machine."""
++
++import argparse
++import os
++from pathlib import Path
++import sys
++import tempfile
++import time
++
++from approval_validation import (DeploymentLock, Journal, IMAGE, atomic_write, canonical, decode,
++                                 digest, parse_release, require, secure_directory, secure_read)
++from deployment_runtime import (APP, DEPLOY, LOCK, SERVICE, STATE, TIMER,
++                                run, trusted_database_identity,
++                                verify_database_source)
++from protected_migration import ProtectedDeployment, make_directories
++from saddad_approval import (APPROVAL_ID, ATTESTATIONS, MIGRATIONS, MIGRATION_NAMES,
++                             state, validate_approval, validate_schema_delta)
++from saddad_runtime import APPROVAL_FILE, JOURNAL_FILE, SADDAD_BINDINGS, SaddadRuntime
++
++
++class SaddadProfile:
++    migration_names = MIGRATION_NAMES
++    validate_approval = staticmethod(validate_approval)
++    schema_state = staticmethod(state)
++    validate_schema_delta = staticmethod(validate_schema_delta)
++
++    def __init__(self, baseline):
++        self.baseline = baseline
++
++    @staticmethod
++    def validate_candidate(candidate):
++        require(candidate["runtime"]["saddad_present"] is True,
++                "candidate_saddad_code_missing")
++        require(candidate["runtime"]["ai_enabled"] is False,
++                "candidate_saddad_ai_must_be_disabled")
++
++
++def approval_inputs(arguments):
++    images = {name: getattr(arguments, name) for name in
++              ("baseline_app", "baseline_web", "candidate_app", "candidate_web")}
++    require(all(type(value) is str and IMAGE.fullmatch(value) for value in images.values()),
++            "four_explicit_immutable_image_ids_required")
++    require(arguments.target is not None, "explicit_final_target_required")
++    record = parse_release(secure_read(DEPLOY / "releases/current.env"))
++    baseline = run(["git", "-C", APP, "rev-parse", "--verify", record["RELEASE"] + "^{commit}"]).decode().strip()
++    draft = {"baseline": baseline, "images": images}
++    trusted, _ = trusted_database_identity()
++    source = trusted["source"]
++    draft["database"] = {**{key: source[key] for key in ("name", "server_uuid", "container_id")},
++                         "restore_image": source["image"]}
++    runtime = SaddadRuntime(draft, STATE)
++    candidate = runtime.resolve_target(arguments.target)
++    actual = runtime.probe(running=True)
++    verify_database_source(source, actual["identity"])
++    manifest_hashes = runtime.approval_manifest_hashes(candidate)
++    timestamp = int(time.time())
++    draft.update(version=3, id=APPROVAL_ID, candidate=candidate, migrations=MIGRATIONS,
++                 manifest_sha256=manifest_hashes,
++                 bindings={name: digest(Path(name).read_bytes() if name.startswith(str(APP) + "/")
++                                        else secure_read(name)) for name in SADDAD_BINDINGS},
++                 scheduler_sha256={key: digest(run(["systemctl", "cat", unit]))
++                                   for key, unit in (("timer", TIMER), ("service", SERVICE))},
++                 approved_by="REVIEW_REQUIRED", approved_at=timestamp, expires_at=timestamp + 3600,
++                 backup_policy={"mode": "verified_database_and_storage", "approved_by": "REVIEW_REQUIRED"},
++                 attestations={key: False for key in ATTESTATIONS})
++    runtime.manifests()
++    require(runtime.current()["release"] == baseline, "approval_requires_exact_baseline")
++    runtime.containers("baseline")
++    require(state(actual) == "absent", "saddad_migrations_already_applied")
++    print(canonical(draft).decode())
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("operation", choices=("approval-inputs", "install-approval", "check", "check-rollback",
++                                               "prepare", "deploy", "activate", "rollback", "abort-before-migration"))
++    parser.add_argument("--approval", required=True)
++    parser.add_argument("--file", type=Path)
++    parser.add_argument("--confirm")
++    parser.add_argument("--target")
++    for name in ("baseline-app", "baseline-web", "candidate-app", "candidate-web"):
++        parser.add_argument("--" + name)
++    arguments = parser.parse_args()
++    require(sys.platform == "linux" and os.geteuid() == 0, "ubuntu_root_execution_required")
++    require(arguments.approval == APPROVAL_ID, "explicit_saddad_approval_id_required")
++    make_directories()
++    with DeploymentLock(LOCK):
++        if arguments.operation == "approval-inputs":
++            require(arguments.file is None and arguments.confirm is None, "unexpected_arguments")
++            approval_inputs(arguments)
++            return
++        require(all(getattr(arguments, name) is None for name in
++                    ("baseline_app", "baseline_web", "candidate_app", "candidate_web")),
++                "unexpected_image_arguments")
++        if arguments.operation == "install-approval":
++            require(arguments.file is not None and arguments.target is not None
++                    and arguments.confirm is not None, "explicit_saddad_install_confirmation_required")
++            approval = validate_approval(decode(secure_read(arguments.file)), SADDAD_BINDINGS)
++            require(arguments.confirm == approval["baseline"] + ":" + approval["candidate"]
++                    and arguments.target == approval["candidate"], "saddad_approval_confirmation_mismatch")
++            with tempfile.TemporaryDirectory(prefix="saddad-install-", dir=STATE) as temporary:
++                runtime = SaddadRuntime(approval, temporary)
++                runtime.resolve_target(arguments.target)
++                runtime.bind_files()
++                runtime.manifests()
++                require(runtime.current()["release"] == approval["baseline"],
++                        "saddad_approval_requires_baseline")
++                runtime.containers("baseline")
++                runtime.approved_database_source(runtime.probe(running=True)["identity"])
++                require(state(runtime.probe(running=True)) == "absent",
++                        "saddad_migrations_already_applied")
++            atomic_write(APPROVAL_FILE, canonical(approval), exclusive=True)
++            print("Saddad approval installed; no schema or containers changed.")
++            return
++        require(arguments.file is None and arguments.confirm is None and arguments.target is None,
++                "unexpected_arguments")
++        approval = validate_approval(decode(secure_read(APPROVAL_FILE)), SADDAD_BINDINGS,
++                                     forward=arguments.operation not in
++                                     {"rollback", "check-rollback", "abort-before-migration"})
++        journal = Journal(JOURNAL_FILE, approval)
++        profile = SaddadProfile(approval["baseline"])
++        if arguments.operation in {"check", "check-rollback"}:
++            with tempfile.TemporaryDirectory(prefix="saddad-check-", dir=STATE) as temporary:
++                deployment = ProtectedDeployment(approval, journal, SaddadRuntime(approval, temporary), profile=profile)
++                phase = deployment.check(forward=arguments.operation == "check")
++                print("Protected Saddad checks passed; journal phase: " + phase)
++            return
++        config = STATE / "saddad-hybrid-ai-configuration"
++        if not config.exists():
++            config.mkdir(mode=0o700)
++        secure_directory(config)
++        deployment = ProtectedDeployment(approval, journal, SaddadRuntime(approval, config), profile=profile)
++        getattr(deployment, arguments.operation.replace("-", "_"))()
++        print("Protected Saddad operation completed: " + arguments.operation + "; AI remains disabled.")
++
++
++if __name__ == "__main__":
++    try:
++        main()
++    except (Exception,):
++        print("Saddad deployment stopped safely. Inspect the private journal and infrastructure state.", file=sys.stderr)
++        sys.exit(1)
+diff --git a/scripts/saddad_probe.php b/scripts/saddad_probe.php
+new file mode 100644
+--- /dev/null
++++ b/scripts/saddad_probe.php
+@@ -0,0 +1,68 @@
++<?php
++
++use Illuminate\Contracts\Console\Kernel;
++use Illuminate\Support\Facades\DB;
++
++/** Read-only metadata probe. Output is private deployment evidence, never a log. */
++require getcwd().'/vendor/autoload.php';
++$application = require getcwd().'/bootstrap/app.php';
++$application->make(Kernel::class)->bootstrap();
++$connection = DB::connection();
++$identity = (array) $connection->selectOne('SELECT DATABASE() AS name, @@server_uuid AS server_uuid, VERSION() AS version');
++$database = $identity['name'];
++$select = static fn (string $sql): array => array_map(static fn (object $row): array => (array) $row, $connection->select($sql, [$database]));
++$columns = $select('SELECT TABLE_NAME, COLUMN_NAME, ORDINAL_POSITION, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, EXTRA, COLLATION_NAME, GENERATION_EXPRESSION FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME, ORDINAL_POSITION');
++$newColumns = array_values(array_filter($columns, static fn (array $column): bool => $column['TABLE_NAME'] === 'notification_deliveries' && in_array($column['COLUMN_NAME'], ['provider_request_json', 'provider_first_attempt_at'], true)));
++$oldColumns = array_values(array_filter($columns, static fn (array $column): bool => ! ($column['TABLE_NAME'] === 'notification_deliveries' && in_array($column['COLUMN_NAME'], ['provider_request_json', 'provider_first_attempt_at'], true))));
++$evidenceRows = count($newColumns) === 2
++    ? (int) $connection->selectOne('SELECT COUNT(*) AS count FROM notification_deliveries WHERE provider_request_json IS NOT NULL OR provider_first_attempt_at IS NOT NULL')->count
++    : null;
++$metadata = [
++    'tables' => $select('SELECT TABLE_NAME, TABLE_TYPE, ENGINE, ROW_FORMAT, TABLE_COLLATION, CREATE_OPTIONS FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME'),
++    'columns' => $oldColumns,
++    'indexes' => $select('SELECT TABLE_NAME, INDEX_NAME, NON_UNIQUE, SEQ_IN_INDEX, COLUMN_NAME, COLLATION, SUB_PART, NULLABLE, INDEX_TYPE, IS_VISIBLE, EXPRESSION FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX'),
++    'constraints' => $select('SELECT TABLE_NAME, CONSTRAINT_NAME, CONSTRAINT_TYPE, ENFORCED FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = ? ORDER BY TABLE_NAME, CONSTRAINT_NAME'),
++    'keys' => $select('SELECT TABLE_NAME, CONSTRAINT_NAME, COLUMN_NAME, ORDINAL_POSITION, POSITION_IN_UNIQUE_CONSTRAINT, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE WHERE CONSTRAINT_SCHEMA = ? ORDER BY TABLE_NAME, CONSTRAINT_NAME, ORDINAL_POSITION'),
++    'references' => $select('SELECT TABLE_NAME, CONSTRAINT_NAME, UNIQUE_CONSTRAINT_NAME, MATCH_OPTION, UPDATE_RULE, DELETE_RULE FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = ? ORDER BY TABLE_NAME, CONSTRAINT_NAME'),
++    'checks' => $select('SELECT CONSTRAINT_NAME, CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = ? ORDER BY CONSTRAINT_NAME'),
++    'triggers' => $select('SELECT TRIGGER_NAME, EVENT_MANIPULATION, EVENT_OBJECT_TABLE, ACTION_TIMING, SHA2(ACTION_STATEMENT, 256) AS definition_hash FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = ? ORDER BY TRIGGER_NAME'),
++];
++$tableRows = [];
++foreach ($metadata['tables'] as $table) {
++    if ($table['TABLE_TYPE'] === 'BASE TABLE') {
++        $tableRows[$table['TABLE_NAME']] = $connection->table($table['TABLE_NAME'])->count();
++    }
++}
++$saddadTables = array_values(array_filter($metadata['tables'], static fn (array $table): bool => in_array($table['TABLE_NAME'], ['saddad_ai_gate', 'saddad_ai_providers'], true)));
++$saddadState = ['gate' => null, 'providers' => null];
++if (count($saddadTables) === 2) {
++    $saddadState['gate'] = array_map(static fn (object $row): array => ['id' => (int) $row->id, 'window' => (int) $row->window, 'admitted' => (int) $row->admitted],
++        $connection->select('SELECT id, window, admitted FROM saddad_ai_gate ORDER BY id'));
++    $saddadState['providers'] = array_map(static fn (object $row): array => (array) $row,
++        $connection->select('SELECT name, SHA2(state, 256) AS state_sha256 FROM saddad_ai_providers ORDER BY name'));
++}
++$result = [
++    'saddad_state' => $saddadState,
++    'identity' => $identity,
++    'metadata' => $metadata,
++    'new_columns' => $newColumns,
++    'ledger' => array_map(static fn (object $row): array => (array) $row, $connection->select('SELECT id, migration, batch FROM migrations ORDER BY id')),
++    'notification_rows' => (int) $connection->selectOne('SELECT COUNT(*) AS count FROM notification_deliveries')->count,
++    'table_rows' => $tableRows,
++    'evidence_rows' => $evidenceRows,
++    'runtime' => [
++        'environment' => $application->environment(),
++        'debug' => config('app.debug'),
++        'flag' => config('services.resend.verification_consumer_enabled'),
++        'environment_flag' => getenv('EMAIL_OUTBOX_ENABLED'),
++        'ai_environment_flag' => getenv('SADDAD_AI_ENABLED'),
++        'ai_enabled' => config('saddad.ai_enabled'),
++        'consumer_present' => is_file(getcwd().'/app/Services/Automation/VerificationEmailConsumer.php'),
++        'saddad_present' => is_file(getcwd().'/app/Services/Telegram/SaddadAiRouter.php'),
++        'key_digest' => hash('sha256', (string) config('app.key')),
++        'has_key' => (string) config('app.key') !== '',
++        'previous_key_digests' => array_map(static fn (string $key): string => hash('sha256', $key), config('app.previous_keys', [])),
++        'maintenance' => $application->isDownForMaintenance(),
++    ],
++];
++echo json_encode($result, JSON_THROW_ON_ERROR);
+diff --git a/scripts/saddad_runtime.py b/scripts/saddad_runtime.py
+new file mode 100644
+--- /dev/null
++++ b/scripts/saddad_runtime.py
+@@ -0,0 +1,93 @@
++"""Saddad profile for the existing locked Ubuntu deployment runtime."""
++
++from approval_validation import decode, require, secure_read
++from deployment_runtime import (APP, BINDINGS, DEPLOY, SCRIPTS, UbuntuRuntime,
++                                run)
++from saddad_approval import MIGRATIONS, validate_manifests
++
++SADDAD_BINDINGS = (*BINDINGS, str(APP / "compose.saddad.yaml"),
++                   *(str(SCRIPTS / name) for name in
++                     ("saddad_approval.py", "saddad_runtime.py", "saddad_migration.py",
++                      "saddad_probe.php", "saddad-backup-db.sh")))
++APPROVAL_FILE = DEPLOY / "approvals/saddad-hybrid-ai-v1.json"
++JOURNAL_FILE = DEPLOY / "state/saddad-hybrid-ai-preparation.json"
++
++
++class SaddadRuntime(UbuntuRuntime):
++    bindings = SADDAD_BINDINGS
++    validate_manifests = staticmethod(validate_manifests)
++    probe_name = "saddad_probe.php"
++    backup_database_script = "saddad-backup-db.sh"
++    migration_container_name = "bunyan-saddad-migration"
++    restore_container_name = "bunyan-saddad-backup-restore"
++    migration_paths = tuple(MIGRATIONS)
++    migration_environment = ("-e", "SADDAD_AI_ENABLED=false")
++
++    @property
++    def baseline(self):
++        return self.approval["baseline"]
++
++    def configuration(self):
++        configuration = decode(self.compose("config", "--format", "json"))
++        require(configuration["name"] == "bunyan", "compose_project_changed")
++        for service in ("app", "worker", "web"):
++            configured = configuration["services"][service]
++            expected = self.approval["images"]["candidate_web" if service == "web" else "candidate_app"]
++            require(configured["image"] == expected, "compose_image_not_approved")
++            require(not configured.get("entrypoint"), "unreviewed_container_entrypoint")
++            if service != "web":
++                require(str(configured["environment"].get("SADDAD_AI_ENABLED", "")).lower() == "false",
++                        "effective_saddad_ai_must_be_disabled")
++                require(configured["environment"].get("APP_MAINTENANCE_DRIVER", "file") == "file",
++                        "file_maintenance_required")
++
++    def containers(self, direction=None, allow_stopped=False, allow_pair=False):
++        for service in ("app", "worker", "web"):
++            inspected = decode(run(["docker", "inspect", "bunyan-" + service + "-1"]))[0]
++            kind = "web" if service == "web" else "app"
++            expected = ({self.approval["images"][key + "_" + kind] for key in ("baseline", "candidate")}
++                        if allow_pair else {self.approval["images"][(direction or self.direction) + "_" + kind]})
++            require(inspected["Image"] in expected, "running_image_not_approved")
++            require(inspected["Config"]["Labels"].get("com.docker.compose.project") == "bunyan"
++                    and inspected["Config"]["Labels"].get("com.docker.compose.service") == service,
++                    "container_project_identity_changed")
++            if not allow_stopped:
++                require(inspected["State"]["Running"] is True, "required_container_not_running")
++            if service != "web":
++                flags = [entry for entry in inspected["Config"]["Env"]
++                         if entry.startswith("SADDAD_AI_ENABLED=")]
++                require(flags == ["SADDAD_AI_ENABLED=false"]
++                        or (inspected["Image"] == self.approval["images"]["baseline_app"] and not flags),
++                        "running_saddad_ai_must_be_disabled")
++
++    def probe(self, direction=None, running=False):
++        payload = secure_read(SCRIPTS / self.probe_name)
++        if running:
++            raw = run(["docker", "exec", "-i", "--user", "www-data", "--workdir", "/var/www/html",
++                       "bunyan-app-1", "php"], data=payload)
++        else:
++            raw = self.compose("run", "--rm", "--no-deps", "-T", "--pull", "never",
++                               "--user", "www-data", "--workdir", "/var/www/html", "app", "php",
++                               direction=direction, data=payload)
++        value = decode(raw)
++        identity = value["identity"]
++        require({key: identity[key] for key in ("name", "server_uuid")} ==
++                {key: self.approval["database"][key] for key in ("name", "server_uuid")}
++                and identity["version"].startswith("8.4."), "database_identity_or_version_changed")
++        runtime = value["runtime"]
++        ai_disabled = (runtime["ai_environment_flag"] == "false" and runtime["ai_enabled"] is False)
++        legacy_baseline = (runtime["saddad_present"] is False
++                           and runtime["ai_environment_flag"] in (False, None, "false")
++                           and runtime["ai_enabled"] is None)
++        require(runtime["environment"] == "production" and runtime["debug"] is False
++                and (ai_disabled or legacy_baseline) and runtime["has_key"] is True,
++                "saddad_runtime_security_invalid")
++        return value
++
++    def health(self, direction):
++        self.containers(direction)
++        run([SCRIPTS / "health-check.sh"], timeout=180)
++        value = self.probe(running=True)
++        require(value["runtime"]["saddad_present"] == (direction == "candidate"),
++                "running_saddad_code_mismatch")
++        return value

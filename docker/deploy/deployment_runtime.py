@@ -125,15 +125,24 @@ exec mysql --protocol=SOCKET -u "$MYSQL_USER" --batch --skip-column-names --data
                                      "container_id": item["Id"], "image": item["Image"]})
 
 
-def running_database_identity():
+def running_database_identity(profile="email"):
     raw = run(["docker", "exec", "-i", "--user", "www-data", "--workdir", "/var/www/html",
-               "bunyan-app-1", "php"], data=secure_read(SCRIPTS / "probe.php"))
+               "bunyan-app-1", "php"], data=secure_read(SCRIPTS / ("saddad_probe.php" if profile == "saddad" else "probe.php")))
     probe = decode(raw)
     runtime = probe["runtime"]
-    require(runtime["environment"] == "production" and runtime["debug"] is False
-            and runtime["environment_flag"] == "false"
-            and (runtime["flag"] is False or (runtime["flag"] is None and not runtime["consumer_present"])),
-            "database_observation_requires_disabled_production_runtime")
+    require(runtime["environment"] == "production" and runtime["debug"] is False,
+            "database_observation_requires_production_runtime")
+    if profile == "email":
+        require(runtime["environment_flag"] == "false"
+                and (runtime["flag"] is False or (runtime["flag"] is None and not runtime["consumer_present"])),
+                "database_observation_requires_disabled_production_runtime")
+    elif profile == "saddad":
+        require((runtime["ai_enabled"] is False and runtime["ai_environment_flag"] == "false")
+                or (runtime["saddad_present"] is False and runtime["ai_enabled"] is None
+                    and runtime["ai_environment_flag"] in (False, None, "false")),
+                "saddad_ai_must_be_disabled")
+    else:
+        raise Denied("unknown_database_backup_profile")
     identity = probe["identity"]
     require(identity["version"].startswith("8.4."), "mysql_84_required")
     return identity
@@ -147,11 +156,11 @@ def verify_database_source(source, application_identity=None):
                 "application_and_backup_database_differ")
 
 
-def create_database_backup(directory):
+def create_database_backup(directory, profile="email"):
     """Used by the real backup entry point; no environment bypass or receipt argument."""
     trusted, trusted_hash = trusted_database_identity()
     source = trusted["source"]
-    verify_database_source(source, running_database_identity())
+    verify_database_source(source, running_database_identity(profile))
     secure_directory(directory)
     descriptor, temporary = tempfile.mkstemp(prefix="bunyan-mysql-" + time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()) + ".",
                                             suffix=".sql.gz.partial", dir=directory)
@@ -178,7 +187,7 @@ exec mysqldump --protocol=SOCKET -u "$MYSQL_USER" --single-transaction --quick -
             require(compressor.wait(timeout=120) == 0 and dump.wait(timeout=10) == 0, "database_dump_failed")
             output.flush()
             os.fsync(output.fileno())
-        verify_database_source(source, running_database_identity())
+        verify_database_source(source, running_database_identity(profile))
         checksum = verify_backup(temporary, "database")
         os.rename(temporary, path)
         record = {"path": str(path), "sha256": checksum, "finished_at": int(time.time()),
@@ -254,13 +263,23 @@ def verify_backup(path, kind, expected_tables=None):
 
 
 class UbuntuRuntime:
+    baseline = BASELINE
+    bindings = BINDINGS
+    validate_manifests = staticmethod(validate_manifests)
+    validate_image_manifest = staticmethod(validate_image_manifest)
+    probe_name = "probe.php"
+    backup_database_script = "backup-db.sh"
+    migration_container_name = "bunyan-email-outbox-migration"
+    restore_container_name = "bunyan-email-backup-restore"
+    migration_paths = (MIGRATION,)
+    migration_environment = ("-e", "EMAIL_OUTBOX_ENABLED=false")
     def __init__(self, approval, config_directory):
         self.approval = approval
         self.config_directory = Path(config_directory)
         self.direction = "candidate"
 
     def bind_files(self):
-        for name in BINDINGS:
+        for name in self.bindings:
             path = Path(name)
             if name.startswith(str(APP) + "/"):
                 # Checkout owners may be deploy users. Bytes are approval-bound,
@@ -275,7 +294,7 @@ class UbuntuRuntime:
         require(run(["git", "-C", APP, "branch", "--show-current"]).strip() == b"main"
                 and not run(["git", "-C", APP, "status", "--porcelain"]).strip(), "clean_main_checkout_required")
         target = run(["git", "-C", APP, "rev-parse", "--verify", "HEAD^{commit}"]).decode().strip()
-        require(COMMIT.fullmatch(target) and target not in {BASELINE, "0" * 40}, "final_candidate_required")
+        require(COMMIT.fullmatch(target) and target not in {self.baseline, "0" * 40}, "final_candidate_required")
         if expected is not None:
             require(target == expected, "candidate_checkout_changed")
         return target
@@ -335,9 +354,9 @@ class UbuntuRuntime:
 
     def approval_manifest_hashes(self, candidate):
         # Git defines the approved tree; a build context's filesystem modes do not.
-        old, new = self.git_manifest(BASELINE), self.git_manifest(candidate)
+        old, new = self.git_manifest(self.baseline), self.git_manifest(candidate)
         hashes = {"baseline": digest(canonical(old)), "candidate": digest(canonical(new))}
-        validate_manifests(old, new, hashes)
+        self.validate_manifests(old, new, hashes)
         return hashes
 
     def image_manifest(self, image):
@@ -381,14 +400,14 @@ class UbuntuRuntime:
 
     def manifests(self):
         candidate = self.resolve_target(self.approval["candidate"])
-        run(["git", "-C", APP, "merge-base", "--is-ancestor", BASELINE, candidate])
-        old, new = self.git_manifest(BASELINE), self.git_manifest(candidate)
-        validate_manifests(old, new, self.approval["manifest_sha256"])
+        run(["git", "-C", APP, "merge-base", "--is-ancestor", self.baseline, candidate])
+        old, new = self.git_manifest(self.baseline), self.git_manifest(candidate)
+        self.validate_manifests(old, new, self.approval["manifest_sha256"])
         for direction, expected in (("baseline", old), ("candidate", new)):
             validate_image_manifest(self.image_manifest(self.approval["images"][direction + "_app"]),
-                                    expected, BASELINE if direction == "baseline" else candidate)
+                                    expected, self.baseline if direction == "baseline" else candidate)
             self.verify_image_source(self.approval["images"][direction + "_app"],
-                                     BASELINE if direction == "baseline" else candidate)
+                                     self.baseline if direction == "baseline" else candidate)
             web = self.approval["images"][direction + "_web"]
             require(decode(run(["docker", "image", "inspect", web]))[0]["Id"] == web, "web_image_missing")
         return old
@@ -396,8 +415,8 @@ class UbuntuRuntime:
     def current(self):
         record = parse_release(secure_read(DEPLOY / "releases/current.env"))
         full = run(["git", "-C", APP, "rev-parse", "--verify", record["RELEASE"] + "^{commit}"]).decode().strip()
-        require(full in {BASELINE, self.approval["candidate"]}, "active_release_not_approved")
-        direction = "baseline" if full == BASELINE else "candidate"
+        require(full in {self.baseline, self.approval["candidate"]}, "active_release_not_approved")
+        direction = "baseline" if full == self.baseline else "candidate"
         for kind in ("app", "web"):
             actual = decode(run(["docker", "image", "inspect", record[kind.upper() + "_IMAGE"]]))[0]["Id"]
             require(actual == self.approval["images"][direction + "_" + kind], "recorded_image_not_approved")
@@ -421,7 +440,7 @@ class UbuntuRuntime:
                 require(flags == ["EMAIL_OUTBOX_ENABLED=false"], "running_environment_must_disable_email")
 
     def probe(self, direction=None, running=False):
-        payload = secure_read(SCRIPTS / "probe.php")
+        payload = secure_read(SCRIPTS / self.probe_name)
         if running:
             raw = run(["docker", "exec", "-i", "--user", "www-data", "--workdir", "/var/www/html",
                        "bunyan-app-1", "php"], data=payload)
@@ -470,7 +489,7 @@ class UbuntuRuntime:
         require(self.probe(running=True)["runtime"]["maintenance"] is False, "preexisting_maintenance_mode")
 
     def assert_no_migration_container(self):
-        existing = run(["docker", "ps", "-a", "--filter", "name=^/bunyan-email-outbox-migration$", "--format", "{{.Names}}"])
+        existing = run(["docker", "ps", "-a", "--filter", "name=^/" + self.migration_container_name + "$", "--format", "{{.Names}}"])
         require(not existing.strip(), "migration_container_requires_manual_reconciliation")
 
     def quiesce(self, recovery=False):
@@ -523,10 +542,10 @@ class UbuntuRuntime:
         """
         image = self.approval["database"]["restore_image"]
         require(decode(run(["docker", "image", "inspect", image]))[0]["Id"] == image, "restore_image_missing")
-        existing = run(["docker", "ps", "-a", "--filter", "name=^/bunyan-email-backup-restore$", "--format", "{{.Names}}"])
+        existing = run(["docker", "ps", "-a", "--filter", "name=^/" + self.restore_container_name + "$", "--format", "{{.Names}}"])
         require(not existing.strip(), "restore_container_requires_manual_review")
         container = run(["docker", "run", "--rm", "--detach", "--pull", "never", "--network", "none",
-                         "--name", "bunyan-email-backup-restore", "--label", "bunyan.backup-restore=" + checksum,
+                         "--name", self.restore_container_name, "--label", "bunyan.backup-restore=" + checksum,
                          "--env", "MYSQL_ALLOW_EMPTY_PASSWORD=yes", image, "--skip-networking"]).decode().strip()
         require(re.fullmatch(r"[a-f0-9]{64}", container), "restore_container_invalid")
         producer = consumer = None
@@ -583,7 +602,7 @@ class UbuntuRuntime:
         baseline = self.probe(running=True)
         self.approved_database_source(baseline["identity"])
         table_names = list(baseline["table_rows"])
-        for kind, script, pattern in (("database", "backup-db.sh", "bunyan-mysql-*.sql.gz"),
+        for kind, script, pattern in (("database", self.backup_database_script, "bunyan-mysql-*.sql.gz"),
                                       ("storage", "backup-storage.sh", "bunyan-storage-*.tar.gz")):
             before = set(directory.glob(pattern))
             environment = os.environ.copy()
@@ -643,9 +662,9 @@ class UbuntuRuntime:
     def migrate(self):
         self.assert_no_migration_container()
         self.compose("run", "--rm", "--no-deps", "-T", "--pull", "never",
-                     "--name", "bunyan-email-outbox-migration",
-                     "-e", "EMAIL_OUTBOX_ENABLED=false", "app", "php", "artisan", "migrate",
-                     "--force", "--no-interaction", "--path=" + MIGRATION, timeout=120)
+                     "--name", self.migration_container_name, *self.migration_environment,
+                     "app", "php", "artisan", "migrate",
+                     "--force", "--no-interaction", *("--path=" + path for path in self.migration_paths), timeout=120)
 
     def switch(self, direction):
         self.compose("up", "-d", "--no-build", "--no-deps", "--pull", "never", "--force-recreate",
@@ -661,7 +680,7 @@ class UbuntuRuntime:
     def publish(self, direction, original):
         # Repairable after a crash between previous.env and current.env: the
         # durable journal retains the exact original record and intended pair.
-        target = {"RELEASE": (BASELINE if direction == "baseline" else self.approval["candidate"])[:12],
+        target = {"RELEASE": (self.baseline if direction == "baseline" else self.approval["candidate"])[:12],
                   "APP_IMAGE": self.approval["images"][direction + "_app"],
                   "WEB_IMAGE": self.approval["images"][direction + "_web"],
                   "DEPLOYED_AT": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}

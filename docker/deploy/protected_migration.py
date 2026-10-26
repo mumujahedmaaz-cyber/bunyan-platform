@@ -22,12 +22,25 @@ from deployment_runtime import (APP, APPROVAL_FILE, BINDINGS, DEPLOY, JOURNAL_FI
                                 run, trusted_database_identity, verify_database_source)
 
 
+class EmailProfile:
+    baseline = BASELINE
+    migration_names = frozenset({MIGRATION_NAME})
+    validate_approval = staticmethod(validate_approval)
+    schema_state = staticmethod(schema_state)
+    validate_schema_delta = staticmethod(validate_schema_delta)
+
+    @staticmethod
+    def validate_candidate(candidate):
+        require(candidate["runtime"]["consumer_present"] is True, "candidate_consumer_missing")
+
+
 class ProtectedDeployment:
-    def __init__(self, approval, journal, runtime, clock=time.time):
+    def __init__(self, approval, journal, runtime, clock=time.time, profile=None):
         self.approval, self.journal, self.runtime, self.clock = approval, journal, runtime, clock
+        self.profile = profile or EmailProfile()
 
     def validate(self, forward=True):
-        validate_approval(self.approval, BINDINGS, now=int(self.clock()), forward=forward)
+        self.profile.validate_approval(self.approval, getattr(self.runtime, "bindings", BINDINGS), now=int(self.clock()), forward=forward)
         self.runtime.bind_files()
         self.runtime.snapshot_configuration()
         self.runtime.configuration()
@@ -35,12 +48,12 @@ class ProtectedDeployment:
         self.runtime.scheduler()
         current = self.runtime.current()
         candidate = self.runtime.probe(direction="candidate")
-        require(candidate["runtime"]["consumer_present"] is True, "candidate_consumer_missing")
+        self.profile.validate_candidate(candidate)
         actual = self.runtime.probe(running=True) if forward else candidate
         require(candidate["runtime"]["key_digest"] == actual["runtime"]["key_digest"]
                 and candidate["runtime"]["previous_key_digests"] == actual["runtime"]["previous_key_digests"],
                 "encryption_keys_changed")
-        ledger_names = [row["migration"] for row in actual["ledger"] if row["migration"] != MIGRATION_NAME]
+        ledger_names = [row["migration"] for row in actual["ledger"] if row["migration"] not in self.profile.migration_names]
         expected_names = [Path(name).stem for name in old_manifest if name.endswith(".php")]
         require(sorted(ledger_names) == sorted(expected_names), "historical_migration_set_changed")
         return current, actual
@@ -52,23 +65,23 @@ class ProtectedDeployment:
         require(before["runtime"]["key_digest"] == probe["runtime"]["key_digest"]
                 and before["runtime"]["previous_key_digests"] == probe["runtime"]["previous_key_digests"],
                 "encryption_keys_changed")
-        validate_schema_delta(before, probe, require_null=not allow_new_data,
+        self.profile.validate_schema_delta(before, probe, require_null=not allow_new_data,
                               require_same_rows=not allow_new_data)
 
     def check(self, forward=True):
         current, probe = self.validate(forward=forward)
         if self.journal.phase == "new":
-            require(forward and current["release"] == BASELINE and schema_state(probe) == "absent",
+            require(forward and current["release"] == self.profile.baseline and self.profile.schema_state(probe) == "absent",
                     "unexpected_initial_schema_or_release")
             self.runtime.containers("baseline")
         else:
             self.runtime.containers(allow_stopped=True, allow_pair=True)
             if self.journal.phase in {"quiescing", "quiesced", "backup_started", "backed_up"}:
                 require(forward, "code_rollback_requires_applied_schema_use_abort_before_migration")
-                require(current["release"] == BASELINE and schema_state(probe) == "absent",
+                require(current["release"] == self.profile.baseline and self.profile.schema_state(probe) == "absent",
                         "preparation_state_changed")
             else:
-                require(schema_state(probe) == "applied", "prepared_schema_missing_or_uncertain")
+                require(self.profile.schema_state(probe) == "applied", "prepared_schema_missing_or_uncertain")
                 self.prepared(probe, allow_new_data=self.journal.phase in {
                     "activated", "rollback_started", "rolled_back", "resuming_candidate", "resuming_baseline"})
         return self.journal.phase
@@ -76,20 +89,20 @@ class ProtectedDeployment:
     def prepare(self):
         current, probe = self.validate()
         phase = self.journal.phase
-        require(current["release"] == BASELINE, "preparation_requires_baseline_release")
+        require(current["release"] == self.profile.baseline, "preparation_requires_baseline_release")
         self.runtime.containers("baseline", allow_stopped=phase != "new")
         if phase in {"prepared", "migration_started"}:
             self.runtime.assert_quiesced()
             self.runtime.assert_no_migration_container()
             # A crash before invoking migrate and a rejected ALTER are also
             # uncertain attempts: never rerun them automatically, even if absent.
-            require(schema_state(probe) == "applied", "migration_attempt_requires_manual_reconciliation")
+            require(self.profile.schema_state(probe) == "applied", "migration_attempt_requires_manual_reconciliation")
             self.prepared(probe)
             self.journal.record("prepared")
             return
         require(phase in {"new", "quiescing", "quiesced", "backed_up"}, "preparation_phase_requires_review")
         if phase == "new":
-            require(schema_state(probe) == "absent" and not probe["runtime"]["maintenance"],
+            require(self.profile.schema_state(probe) == "absent" and not probe["runtime"]["maintenance"],
                     "initial_state_not_clean")
             require(self.runtime.scheduler() is True, "existing_scheduler_must_initially_be_active")
             self.runtime.initial_preflight()
@@ -97,14 +110,14 @@ class ProtectedDeployment:
         if self.journal.phase == "quiescing":
             self.runtime.quiesce()
             paused = self.runtime.probe(running=True)
-            require(schema_state(paused) == "absent", "schema_changed_during_quiescence")
+            require(self.profile.schema_state(paused) == "absent", "schema_changed_during_quiescence")
             require(paused["metadata"] == self.journal.value["baseline_probe"]["metadata"]
                     and paused["ledger"] == self.journal.value["baseline_probe"]["ledger"],
                     "schema_or_ledger_changed_during_quiescence")
             self.journal.record("quiesced", baseline_probe=paused)
         self.runtime.assert_quiesced()
         if self.journal.phase == "quiesced":
-            require(schema_state(self.runtime.probe(running=True)) == "absent", "schema_changed_before_backups")
+            require(self.profile.schema_state(self.runtime.probe(running=True)) == "absent", "schema_changed_before_backups")
             self.journal.record("backup_started")
             self.runtime.on_restore_container = lambda container: self.journal.record(
                 "backup_started", restore_container_id=container)
@@ -112,7 +125,7 @@ class ProtectedDeployment:
             self.journal.record("backed_up", backups=backups)
         self.runtime.verify_backups(self.journal.value["backups"], self.journal.value["baseline_probe"])
         before = self.runtime.probe(running=True)
-        require(schema_state(before) == "absent", "schema_changed_before_migration")
+        require(self.profile.schema_state(before) == "absent", "schema_changed_before_migration")
         original = self.journal.value["baseline_probe"]
         require(before["metadata"] == original["metadata"] and before["ledger"] == original["ledger"]
                 and before["table_rows"] == original["table_rows"]
@@ -156,7 +169,7 @@ class ProtectedDeployment:
             self.runtime.containers("candidate")
             self._finish("candidate")
             return
-        require(current["release"] == BASELINE, "forward_release_identity_changed")
+        require(current["release"] == self.profile.baseline, "forward_release_identity_changed")
         self.runtime.containers("baseline", allow_stopped=True)
         self.runtime.assert_quiesced()
         self.runtime.verify_backups(self.journal.value["backups"], self.journal.value["baseline_probe"])
@@ -193,7 +206,7 @@ class ProtectedDeployment:
         self.prepared(probe, allow_new_data=True)
         self.runtime.containers(allow_stopped=True, allow_pair=True)
         if self.journal.phase == "rolled_back":
-            require(current["release"] == BASELINE, "rollback_release_record_changed")
+            require(current["release"] == self.profile.baseline, "rollback_release_record_changed")
             self.runtime.health("baseline")
             require(self.runtime.scheduler() is True, "scheduler_not_resumed")
             return
@@ -211,7 +224,7 @@ class ProtectedDeployment:
         current, probe = self.validate(forward=False)
         require(self.journal.phase in {"quiescing", "quiesced", "backup_started", "backed_up", "aborting", "aborted"},
                 "cannot_abort_after_any_migration_intent")
-        require(current["release"] == BASELINE and schema_state(probe) == "absent",
+        require(current["release"] == self.profile.baseline and self.profile.schema_state(probe) == "absent",
                 "abort_requires_unchanged_baseline_and_absent_migration")
         before = self.journal.value["baseline_probe"]
         require(before["metadata"] == probe["metadata"] and before["ledger"] == probe["ledger"],
@@ -224,7 +237,7 @@ class ProtectedDeployment:
         self.journal.record("aborting")
         self.runtime.quiesce(recovery=True)
         self.runtime.switch("baseline")
-        require(schema_state(self.runtime.health("baseline")) == "absent", "abort_schema_changed")
+        require(self.profile.schema_state(self.runtime.health("baseline")) == "absent", "abort_schema_changed")
         self.runtime.resume()
         self.runtime.health("baseline")
         self.journal.record("aborted")

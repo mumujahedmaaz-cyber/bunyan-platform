@@ -61,7 +61,7 @@ jobs:
 
       - name: Check PHP style and workflow syntax
         run: |
-          php vendor/bin/pint --format agent docker/deploy/probe.php tests/Feature/DeploymentMetadataProbeTest.php tests/deployment/mysql_rehearsal.php
+          php vendor/bin/pint --format agent docker/deploy/probe.php docker/deploy/saddad_probe.php tests/Feature/DeploymentMetadataProbeTest.php tests/deployment/mysql_rehearsal.php
           git diff --exit-code
           php -r 'require "vendor/autoload.php"; Symfony\Component\Yaml\Yaml::parseFile(".github/workflows/ci.yml");'
 

@@ -315,20 +315,13 @@ class AdmissionNotificationWorkflowTest extends TestCase
         $this->assertSame('2030-01-01', $run->fresh()->registration_starts_at->format('Y-m-d'));
     }
 
-    public static function providerOutcomes(): array
-    {
-        return [['delivered', 'delivered'], ['bounced', 'bounced'], ['failed', 'failed_permanent'], ['sent', 'accepted_by_provider']];
-    }
-
-    #[DataProvider('providerOutcomes')]
-    public function test_real_resend_adapter_sends_idempotency_header_and_tracks_delivery_outcome(string $event, string $expected): void
+    public function test_real_resend_adapter_sends_once_with_idempotency_header_without_polling_delivery(): void
     {
         [$admin, $run] = $this->fixture('rejected');
         $this->queue($run, $admin);
         $history = [];
         $handler = HandlerStack::create(new MockHandler([
             new Response(200, ['Content-Type' => 'application/json'], '{"id":"provider-id"}'),
-            new Response(200, ['Content-Type' => 'application/json'], json_encode(['id' => 'provider-id', 'last_event' => $event])),
         ]));
         $handler->push(Middleware::history($history));
         $this->app->instance(ResendEmailProvider::class, new ResendEmailProvider(new Client(new HttpTransporter(
@@ -339,29 +332,36 @@ class AdmissionNotificationWorkflowTest extends TestCase
         $delivery = NotificationDelivery::sole();
         $this->assertSame($delivery->idempotency_key, $history[0]['request']->getHeaderLine('Idempotency-Key'));
         $this->assertSame('accepted_by_provider', $delivery->status);
-        $this->travel(6)->minutes();
-        $this->artisan('bunyan:consume-decision-emails')->assertSuccessful();
-        $this->assertSame('GET', $history[1]['request']->getMethod());
-        $this->assertSame('/emails/provider-id', $history[1]['request']->getUri()->getPath());
-        $this->assertSame($expected, $delivery->refresh()->status);
+        foreach ([6, 6, 1440] as $minutes) {
+            $this->travel($minutes)->minutes();
+            $this->artisan('bunyan:consume-decision-emails')->assertSuccessful();
+        }
+        $this->assertCount(1, $history);
+        $this->assertSame('POST', $history[0]['request']->getMethod());
+        $this->assertSame('/emails', $history[0]['request']->getUri()->getPath());
+        $this->assertSame('accepted_by_provider', $delivery->refresh()->status);
+        $this->assertSame('provider-id', $delivery->provider_message_id);
+        $this->assertNotNull($delivery->provider_accepted_at);
+        $this->assertSame('completed', $delivery->outboxEvent->status);
         $this->assertSame(1, $delivery->attempts_count);
-        $this->assertSame($expected === 'delivered', $delivery->delivered_at !== null);
+        $this->assertNull($delivery->delivered_at);
+        $this->assertNull($delivery->last_error);
         $this->actingAs($admin)->get(route('admin.dashboard'))->assertOk()
-            ->assertViewHas('outboxSummary', fn (array $summary): bool => $summary['notification_failed'] === (in_array($expected, ['bounced', 'failed_permanent'], true) ? 1 : 0));
+            ->assertViewHas('outboxSummary', fn (array $summary): bool => $summary['notification_failed'] === 0);
     }
 
-    public function test_failed_status_lookup_does_not_resend_or_claim_delivery(): void
+    public function test_accepted_email_is_not_looked_up_or_resent_by_consumer(): void
     {
         [$admin, $run] = $this->fixture('rejected');
         $this->queue($run, $admin);
         $mock = $this->mock(ResendEmailProvider::class);
         $mock->shouldReceive('send')->once()->andReturn('provider-id');
-        $mock->shouldReceive('deliveryStatus')->once()->andThrow(new EmailProviderException(true, false));
+        $mock->shouldNotReceive('deliveryStatus');
         app(DecisionEmailConsumer::class)->consume();
         $this->travel(6)->minutes();
         app(DecisionEmailConsumer::class)->consume();
         $this->assertSame('accepted_by_provider', NotificationDelivery::sole()->status);
-        $this->assertSame('email_delivery_status_unavailable', NotificationDelivery::sole()->last_error);
+        $this->assertNull(NotificationDelivery::sole()->last_error);
     }
 
     public function test_external_worker_cannot_claim_locally_owned_email_events(): void

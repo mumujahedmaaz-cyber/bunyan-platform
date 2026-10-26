@@ -37,7 +37,6 @@ class DecisionEmailConsumer
 
         $processed = 0;
         $deadline = now()->addSeconds(45);
-        $this->reconcileProviderOutcomes();
         $worker = 'decision-email:'.Str::uuid();
         while ($processed < min(100, max(1, $limit)) && now()->lt($deadline)) {
             $event = $this->outbox->claimBatch($worker, 1, 120, ['dispatch_decision_batch', self::EVENT_TYPE])->first();

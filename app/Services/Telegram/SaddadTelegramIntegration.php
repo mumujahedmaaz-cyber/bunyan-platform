@@ -106,7 +106,8 @@ class SaddadTelegramIntegration
         if ($update['kind'] === 'callback_query') {
             $this->queueCall($event, 'callback-answer', 'answerCallbackQuery', ['callback_query_id' => $update['callback_id']]);
             $command = match ($update['text']) {
-                'saddad:home' => '/home', 'saddad:help' => '/help', 'saddad:invite' => '/invite', default => '/unknown',
+                'saddad:home' => '/home', 'saddad:help' => '/help', 'saddad:invite' => '/invite',
+                'saddad:about' => '/about', 'saddad:programs' => '/programs', 'saddad:ask' => '/ask', default => '/unknown',
             };
         } else {
             $command = $update['text'];
@@ -121,6 +122,10 @@ class SaddadTelegramIntegration
         } else {
             $verb = 'unknown';
             $argument = '';
+            if (config('saddad.ai_enabled') && ! str_starts_with($command, '/')) {
+                $verb = 'ask';
+                $argument = $command;
+            }
         }
         if ($verb === 'start' && $argument !== '') {
             if (! preg_match('/\A[a-f0-9]{64}\z/', $argument)) {
@@ -149,8 +154,11 @@ class SaddadTelegramIntegration
         match ($verb) {
             'start' => $this->home($event, $userId, 'مرحباً بك في سداد، مساعدك في بُنيان.'),
             'home' => $this->home($event, $userId),
-            'help' => $this->reply($event, $userId, "أوامر سداد:\n/start — الترحيب وربط الحساب عبر رابط القبول\n/home — حالة التسجيل والبرنامج\n/invite — طلب دعوة مجموعتك المصرح بها\n/help — المساعدة\nلا تشارك رمز الربط مع أي شخص."),
+            'help' => $this->reply($event, $userId, "أوامر سداد:\n/about — عن بُنيان\n/programs — البرامج والورش ومواعيد التسجيل\n/ask ثم سؤالك — اسأل سداد عن بُنيان\n/start — الترحيب وربط الحساب عبر رابط القبول\n/home — حالة التسجيل والبرنامج\n/invite — طلب دعوة مجموعتك المصرح بها\n/help — المساعدة\nلا ترسل بيانات شخصية إلى المساعد ولا تشارك رمز الربط مع أي شخص."),
             'invite' => $this->requestInvites($event, $userId),
+            'about' => $this->reply($event, $userId, app(SaddadPublicKnowledge::class)->about()),
+            'programs' => $this->reply($event, $userId, app(SaddadPublicKnowledge::class)->programs()),
+            'ask' => $this->reply($event, $userId, app(SaddadAiAssistant::class)->ask($event, $userId, $argument)),
             default => $this->reply($event, $userId, 'لم أتعرف على هذا الأمر. استخدم /help لعرض الأوامر أو /home للعودة إلى القائمة.'),
         };
     }
@@ -159,7 +167,7 @@ class SaddadTelegramIntegration
     {
         $student = Student::where('telegram_chat_id', $userId)->where('is_bot_blocked', false)->first();
         if ($student === null) {
-            $this->reply($event, $userId, $introduction."\nحساب تيليجرام غير مربوط ببُنيان بعد. افتح رابط الربط في رسالة القبول أو أرسل /start متبوعاً برمز الربط.\nيمكنك استكشاف البرامج من موقع بُنيان.");
+            $this->reply($event, $userId, $introduction."\nمرحباً بك في بُنيان. استكشف البرامج والورش وشروط التسجيل من القائمة، أو اسأل سداد عن بُنيان.\nللطالب المقبول: حسابك غير مربوط بعد؛ افتح رابط الربط في رسالة القبول.");
 
             return;
         }
@@ -311,15 +319,20 @@ class SaddadTelegramIntegration
         }
     }
 
-    private function reply(AutomationOutbox $event, int $userId, string $text, ?int $studentId = null): void
+    public function reply(AutomationOutbox $event, int $userId, string $text, ?int $studentId = null, string $key = 'reply'): void
     {
-        $this->queueCall($event, 'reply', 'sendMessage', [
+        $keyboard = [
+            [['text' => 'الرئيسية وحالة التسجيل', 'callback_data' => 'saddad:home'], ['text' => 'المساعدة', 'callback_data' => 'saddad:help']],
+            [['text' => 'عن بُنيان', 'callback_data' => 'saddad:about'], ['text' => 'البرامج والتسجيل', 'callback_data' => 'saddad:programs']],
+            [['text' => 'اسأل سداد AI', 'callback_data' => 'saddad:ask']],
+            [['text' => 'موقع بُنيان', 'url' => rtrim((string) config('app.url'), '/')]],
+        ];
+        if ($studentId !== null) {
+            $keyboard[] = [['text' => 'دعوة مجموعتي', 'callback_data' => 'saddad:invite']];
+        }
+        $this->queueCall($event, $key, 'sendMessage', [
             'chat_id' => $userId, 'text' => mb_substr($text, 0, 4000), 'protect_content' => true,
-            'reply_markup' => ['inline_keyboard' => [
-                [['text' => 'الرئيسية وحالة التسجيل', 'callback_data' => 'saddad:home']],
-                [['text' => 'دعوة مجموعتي', 'callback_data' => 'saddad:invite'], ['text' => 'المساعدة', 'callback_data' => 'saddad:help']],
-                [['text' => 'برامج بُنيان', 'url' => rtrim((string) config('app.url'), '/')]],
-            ]],
+            'reply_markup' => ['inline_keyboard' => $keyboard],
         ], $studentId !== null ? ['student_id' => $studentId, 'user_id' => $userId] : []);
     }
 

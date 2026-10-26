@@ -10,6 +10,7 @@ use App\Models\AutomationOutbox;
 use App\Services\Telegram\SaddadTelegramIntegration;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 
@@ -30,11 +31,40 @@ class SaddadWebhookController extends Controller
             return response()->json(['ok' => true]);
         }
         $key = 'saddad:inbound:'.$update['user_id'];
-        if (RateLimiter::tooManyAttempts($key, 30)) {
-            return response()->json(['ok' => true]);
+        $isAiText = $update['kind'] === 'message' && (preg_match('/\A\/ask(?:@[A-Za-z0-9_]+)?(?:\s|\z)/i', $update['text'])
+            || (config('saddad.ai_enabled') && ! str_starts_with($update['text'], '/')));
+        if ($isAiText) {
+            try {
+                $cache = Cache::store('database');
+                $lock = $cache->lock('saddad:inbound-gate', 5);
+                if (! $lock->get()) {
+                    return response()->json(['ok' => true]);
+                }
+                try {
+                    $bucket = 'saddad:inbound-ai:'.intdiv(now()->timestamp, 60);
+                    if ((int) $cache->get($bucket, 0) >= 30
+                        || AutomationOutbox::where('event_type', SaddadTelegramIntegration::UPDATE)->whereIn('status', ['pending', 'processing'])->count() >= 30) {
+                        return response()->json(['ok' => true]);
+                    }
+                    if (RateLimiter::tooManyAttempts($key, 30)) {
+                        return response()->json(['ok' => true]);
+                    }
+                    RateLimiter::hit($key, 60);
+                    $cache->put($bucket, (int) $cache->get($bucket, 0) + 1, 120);
+                    $event = $integration->receive($update);
+                } finally {
+                    $lock->release();
+                }
+            } catch (\Throwable) {
+                return response()->json(['ok' => true]);
+            }
+        } else {
+            if (RateLimiter::tooManyAttempts($key, 30)) {
+                return response()->json(['ok' => true]);
+            }
+            RateLimiter::hit($key, 60);
         }
-        RateLimiter::hit($key, 60);
-        $event = $integration->receive($update);
+        $event ??= $integration->receive($update);
         if ($event->wasRecentlyCreated && config('queue.default') !== 'sync') {
             try {
                 ConsumeTelegramOutbox::dispatch()->afterCommit();

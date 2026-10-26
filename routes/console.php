@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
 
 Schedule::command('bunyan:refresh-streaks')->everyMinute()->withoutOverlapping();
+Schedule::command('bunyan:saddad-prune')->everyMinute()->withoutOverlapping();
 
 Schedule::command('bunyan:consume-telegram')->everyMinute()
     ->when(fn (): bool => (bool) config('services.telegram.enabled'))

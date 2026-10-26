@@ -325,6 +325,11 @@
             </li>
             @endcan
             <li class="nav-group">المجتمع والتوثيق</li>
+            @can('approve-knowledge-base')
+            <li class="{{ request()->routeIs('admin.saddad.knowledge.*') ? 'active' : '' }}">
+                <a href="{{ route('admin.saddad.knowledge.index') }}"><x-icon name="book" /> معرفة سداد العامة</a>
+            </li>
+            @endcan
             @can('manage-reviews')
             <li class="{{ request()->routeIs('admin.reviews.*') ? 'active' : '' }}">
                 <a href="{{ route('admin.reviews.index') }}"><x-icon name="star" /> مراجعة التقييمات</a>

@@ -1,0 +1,48 @@
+services:
+  saddad-ai:
+    container_name: saddad-ai
+    image: ${SADDAD_OLLAMA_IMAGE:?Set a verified pinned Ollama image supporting Qwen3 and think=false}
+    profiles: [saddad]
+    restart: unless-stopped
+    mem_limit: 3g
+    cpus: 2
+    pids_limit: 128
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_NUM_PARALLEL: 1
+      OLLAMA_MAX_LOADED_MODELS: 1
+      OLLAMA_MAX_QUEUE: 1
+      OLLAMA_LOAD_TIMEOUT: 30s
+    volumes:
+      - saddad_models:/root/.ollama
+    networks:
+      backend:
+        aliases: [saddad-ai]
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '2'
+
+  saddad-worker:
+    image: ${BUNYAN_APP_IMAGE:?Set the reviewed Bunyan app image for the AI worker}
+    profiles: [saddad]
+    deploy:
+      replicas: 3
+    restart: unless-stopped
+    env_file: [.env.production]
+    command: php artisan queue:work database --queue=saddad-ai --sleep=1 --tries=1 --timeout=40 --max-time=3600 --memory=128
+    mem_limit: 256m
+    cpus: 0.5
+    stop_grace_period: 50s
+    depends_on:
+      mysql:
+        condition: service_healthy
+    volumes:
+      - laravel_storage:/var/www/html/storage
+    networks: [backend]
+
+volumes:
+  saddad_models:
+    external: true
+    name: ${SADDAD_OLLAMA_VOLUME:?Set the existing Ollama model volume name}

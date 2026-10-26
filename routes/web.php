@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\AdminModerationController;
 use App\Http\Controllers\Admin\AdminOverviewController;
 use App\Http\Controllers\Admin\AdminProgramRunController;
 use App\Http\Controllers\Admin\AdminScreeningRoomController;
+use App\Http\Controllers\Admin\SaddadKnowledgeController;
 use App\Http\Controllers\PublicSite\ApplicationVerificationController;
 use App\Http\Controllers\PublicSite\CertificateVerificationController;
 use App\Http\Controllers\PublicSite\HomeController;
@@ -75,6 +76,10 @@ Route::prefix('admin')
     ->middleware(['auth', EnsureActiveAdminUser::class])
     ->group(function (): void {
         // Overview & Analytics
+        Route::get('saddad/knowledge', [SaddadKnowledgeController::class, 'index'])->name('saddad.knowledge.index')->middleware('can:approve-knowledge-base');
+        Route::post('saddad/knowledge', [SaddadKnowledgeController::class, 'store'])->name('saddad.knowledge.store')->middleware('can:approve-knowledge-base');
+        Route::patch('saddad/knowledge/{item}', [SaddadKnowledgeController::class, 'update'])->name('saddad.knowledge.update')->middleware('can:approve-knowledge-base');
+        Route::delete('saddad/knowledge/{item}', [SaddadKnowledgeController::class, 'destroy'])->name('saddad.knowledge.destroy')->middleware('can:approve-knowledge-base');
         Route::get('/', [AdminOverviewController::class, 'index'])->name('dashboard')->middleware('can:manage-overview');
         Route::post('metrics/recalculate', [AdminOverviewController::class, 'recalculateMetrics'])->name('metrics.recalculate')->middleware('can:manage-overview');
         Route::patch('metrics/{metric}', [AdminOverviewController::class, 'updateMetric'])->name('metrics.update')->middleware('can:manage-overview');

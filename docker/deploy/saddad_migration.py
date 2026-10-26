@@ -8,7 +8,7 @@ import sys
 import tempfile
 import time
 
-from approval_validation import (DeploymentLock, Journal, IMAGE, atomic_write, canonical, decode,
+from approval_validation import (Denied, DeploymentLock, Journal, IMAGE, atomic_write, canonical, decode,
                                  digest, parse_release, require, secure_directory, secure_read)
 from deployment_runtime import (APP, DEPLOY, LOCK, SERVICE, STATE, TIMER,
                                 run, trusted_database_identity,
@@ -135,9 +135,24 @@ def main():
         print("Protected Saddad operation completed: " + arguments.operation + "; AI remains disabled.")
 
 
-if __name__ == "__main__":
+def cli():
     try:
         main()
-    except (Exception,):
-        print("Saddad deployment stopped safely. Inspect the private journal and infrastructure state.", file=sys.stderr)
-        sys.exit(1)
+    except Denied as error:
+        print("Saddad deployment stopped safely: " + str(error), file=sys.stderr)
+        return 1
+    except Exception as error:
+        # Exception text, subprocess output and local variables can contain secrets.
+        location = error.__traceback__
+        while location.tb_next is not None:
+            location = location.tb_next
+        print("Saddad deployment stopped safely: " + type(error).__name__
+              + " at " + Path(location.tb_frame.f_code.co_filename).name
+              + ":" + str(location.tb_lineno)
+              + (" errno=" + str(error.errno) if isinstance(error, OSError) else ""), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(cli())

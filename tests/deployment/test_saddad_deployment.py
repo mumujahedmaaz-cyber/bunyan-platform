@@ -2,9 +2,11 @@
 
 import copy
 import hashlib
+import io
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -12,11 +14,11 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "docker/deploy"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from approval_validation import Denied, canonical, digest
-from deployment_runtime import running_database_identity
+from deployment_runtime import SERVICE, UbuntuRuntime, running_database_identity
 from protected_migration import ProtectedDeployment
 from saddad_approval import (APPROVAL_ID, ATTESTATIONS, EMPTY_STATE_SHA256, MIGRATIONS,
                              state, validate_approval, validate_manifests, validate_schema_delta)
-from saddad_migration import SaddadProfile
+from saddad_migration import SaddadProfile, cli
 from saddad_runtime import SADDAD_BINDINGS, SaddadRuntime
 from test_protected_deployment import Crash, FakeUbuntu, MemoryJournal
 
@@ -167,6 +169,21 @@ class SaddadControllerTest(unittest.TestCase):
         with self.assertRaises(Denied): self.controller.deploy()
         self.assertEqual([], self.runtime.calls)
 
+    def test_process_inspection_failure_is_after_durable_quiescing_intent(self):
+        with patch.object(self.runtime, "quiesce", side_effect=Denied("external_command_failed")):
+            with self.assertRaisesRegex(Denied, "external_command_failed"):
+                self.controller.deploy()
+        self.assertEqual("quiescing", self.journal.phase)
+        self.assertEqual(0, self.runtime.calls.count("migrate"))
+
+    def test_preflight_failure_leaves_no_journal_or_quiescence(self):
+        with patch.object(self.runtime, "initial_preflight", side_effect=Denied("external_command_failed")):
+            with self.assertRaisesRegex(Denied, "external_command_failed"):
+                self.controller.deploy()
+        self.assertEqual("new", self.journal.phase)
+        self.assertIsNone(self.journal.value)
+        self.assertEqual([], self.runtime.calls)
+
     def test_crash_after_migration_intent_never_retries_ddl(self):
         self.journal.interrupt_phase = "migration_started"
         with self.assertRaises(Crash): self.controller.deploy()
@@ -230,3 +247,78 @@ class SaddadControllerTest(unittest.TestCase):
         with patch("deployment_runtime.secure_read", return_value=b"probe"), \
                 patch("deployment_runtime.run", return_value=canonical(value)):
             self.assertEqual(value["identity"], running_database_identity("saddad"))
+
+
+class SaddadDiagnosticsTest(unittest.TestCase):
+    def test_cli_reports_guard_reason_and_failure_status(self):
+        with patch("saddad_migration.main", side_effect=Denied("configuration_snapshot_changed")), \
+                patch("sys.stderr", new_callable=io.StringIO) as output:
+            self.assertEqual(1, cli())
+        self.assertIn("configuration_snapshot_changed", output.getvalue())
+
+    def test_cli_hides_unexpected_exception_values(self):
+        for error in (ValueError("SECRET_VALUE"), PermissionError(13, "SECRET_VALUE", "/SECRET_PATH")):
+            with self.subTest(error=type(error).__name__), \
+                    patch("saddad_migration.main", side_effect=error), \
+                    patch("sys.stderr", new_callable=io.StringIO) as output:
+                self.assertEqual(1, cli())
+                self.assertIn(type(error).__name__, output.getvalue())
+                self.assertNotIn("SECRET", output.getvalue())
+                if isinstance(error, OSError):
+                    self.assertIn("errno=13", output.getvalue())
+
+    def test_cli_success_returns_zero(self):
+        with patch("saddad_migration.main"):
+            self.assertEqual(0, cli())
+
+    def test_existing_snapshot_mismatch_is_rejected_without_overwriting(self):
+        with tempfile.TemporaryDirectory() as directory:
+            snapshot = Path(directory) / "compose.yaml"
+            snapshot.write_bytes(b"old snapshot")
+            runtime = SaddadRuntime(approval_fixture(), directory)
+            with patch("deployment_runtime.secure_directory"), \
+                    patch("deployment_runtime.secure_read", side_effect=lambda path: path.read_bytes()), \
+                    patch("deployment_runtime.atomic_write") as write:
+                with self.assertRaisesRegex(Denied, "configuration_snapshot_changed"):
+                    runtime.snapshot_configuration()
+            write.assert_not_called()
+            self.assertEqual(b"old snapshot", snapshot.read_bytes())
+
+
+class SchedulerProcessInspectionTest(unittest.TestCase):
+    def test_pid_column_preserves_scheduler_detection_and_fail_closed_behavior(self):
+        for runtime_class in (UbuntuRuntime, SaddadRuntime):
+            for processes, reason in (
+                (b"PID COMMAND\n123 php-fpm: master process\n", None),
+                (b"PID COMMAND\n123 php artisan schedule:run --no-interaction\n", "scheduler_exec_still_running"),
+                (b"PID COMMAND\n123 php artisan bunyan:send-notifications\n", "scheduler_exec_still_running"),
+                (Denied("external_command_failed"), "external_command_failed"),
+            ):
+                with self.subTest(runtime=runtime_class.__name__, reason=reason, processes=processes):
+                    runtime = runtime_class(approval_fixture(), ROOT)
+
+                    def external(arguments, **kwargs):
+                        if arguments[:2] == ["systemctl", "stop"]:
+                            return b""
+                        if arguments == ["systemctl", "show", SERVICE, "--property=ActiveState", "--value"]:
+                            return b"inactive"
+                        if arguments == ["docker", "inspect", "bunyan-app-1"]:
+                            return canonical([{"State": {"Running": True}}])
+                        if arguments == ["docker", "top", "bunyan-app-1", "-eo", "pid,args"]:
+                            if isinstance(processes, Exception):
+                                raise processes
+                            return processes
+                        raise AssertionError("Unexpected external command")
+
+                    with patch("deployment_runtime.run", side_effect=external), \
+                            patch.object(runtime, "compose") as compose, \
+                            patch.object(runtime, "assert_quiesced") as drained:
+                        if reason:
+                            with self.assertRaisesRegex(Denied, reason):
+                                runtime.quiesce()
+                            compose.assert_not_called()
+                            drained.assert_not_called()
+                        else:
+                            runtime.quiesce()
+                            self.assertEqual(2, compose.call_count)
+                            drained.assert_called_once_with(allow_unclean=False)

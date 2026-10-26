@@ -1026,7 +1026,7 @@ new file mode 100644
 +        # a container. Verify no scheduler/consumer process remains inside it.
 +        app = decode(run(["docker", "inspect", "bunyan-app-1"]))[0]
 +        if app["State"]["Running"]:
-+            processes = run(["docker", "top", "bunyan-app-1", "-eo", "args"]).decode()
++            processes = run(["docker", "top", "bunyan-app-1", "-eo", "pid,args"]).decode()
 +            require(not re.search(r"artisan\s+(?:schedule:|bunyan:)", processes), "scheduler_exec_still_running")
 +        self.compose("run", "--rm", "--no-deps", "-T", "--pull", "never", "--user", "www-data",
 +                     "--workdir", "/var/www/html", "app", "php", "artisan", "down", "--retry=60", "--no-interaction")
@@ -2058,7 +2058,7 @@ diff --git a/scripts/saddad_migration.py b/scripts/saddad_migration.py
 new file mode 100644
 --- /dev/null
 +++ b/scripts/saddad_migration.py
-@@ -0,0 +1,143 @@
+@@ -0,0 +1,158 @@
 +#!/usr/bin/env python3
 +"""Operator-approved Saddad migration using the existing durable deployment state machine."""
 +
@@ -2069,7 +2069,7 @@ new file mode 100644
 +import tempfile
 +import time
 +
-+from approval_validation import (DeploymentLock, Journal, IMAGE, atomic_write, canonical, decode,
++from approval_validation import (Denied, DeploymentLock, Journal, IMAGE, atomic_write, canonical, decode,
 +                                 digest, parse_release, require, secure_directory, secure_read)
 +from deployment_runtime import (APP, DEPLOY, LOCK, SERVICE, STATE, TIMER,
 +                                run, trusted_database_identity,
@@ -2196,12 +2196,27 @@ new file mode 100644
 +        print("Protected Saddad operation completed: " + arguments.operation + "; AI remains disabled.")
 +
 +
-+if __name__ == "__main__":
++def cli():
 +    try:
 +        main()
-+    except (Exception,):
-+        print("Saddad deployment stopped safely. Inspect the private journal and infrastructure state.", file=sys.stderr)
-+        sys.exit(1)
++    except Denied as error:
++        print("Saddad deployment stopped safely: " + str(error), file=sys.stderr)
++        return 1
++    except Exception as error:
++        # Exception text, subprocess output and local variables can contain secrets.
++        location = error.__traceback__
++        while location.tb_next is not None:
++            location = location.tb_next
++        print("Saddad deployment stopped safely: " + type(error).__name__
++              + " at " + Path(location.tb_frame.f_code.co_filename).name
++              + ":" + str(location.tb_lineno)
++              + (" errno=" + str(error.errno) if isinstance(error, OSError) else ""), file=sys.stderr)
++        return 1
++    return 0
++
++
++if __name__ == "__main__":
++    sys.exit(cli())
 diff --git a/scripts/saddad_probe.php b/scripts/saddad_probe.php
 new file mode 100644
 --- /dev/null

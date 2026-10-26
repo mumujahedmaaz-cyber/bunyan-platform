@@ -506,7 +506,7 @@ class UbuntuRuntime:
         # a container. Verify no scheduler/consumer process remains inside it.
         app = decode(run(["docker", "inspect", "bunyan-app-1"]))[0]
         if app["State"]["Running"]:
-            processes = run(["docker", "top", "bunyan-app-1", "-eo", "args"]).decode()
+            processes = run(["docker", "top", "bunyan-app-1", "-eo", "pid,args"]).decode()
             require(not re.search(r"artisan\s+(?:schedule:|bunyan:)", processes), "scheduler_exec_still_running")
         self.compose("run", "--rm", "--no-deps", "-T", "--pull", "never", "--user", "www-data",
                      "--workdir", "/var/www/html", "app", "php", "artisan", "down", "--retry=60", "--no-interaction")

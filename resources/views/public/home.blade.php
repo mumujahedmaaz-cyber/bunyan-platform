@@ -212,6 +212,53 @@
         border-color: var(--accent-orange);
         background-color: var(--surface-2);
     }
+    .quick-filter-pills {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 0.65rem;
+        margin-bottom: 1.5rem;
+    }
+    .quick-filter-btn {
+        padding: 0.45rem 1.05rem;
+        border-radius: 999px;
+        border: 1px solid var(--card-border);
+        background: var(--surface-2);
+        color: var(--text-earth);
+        font-weight: 700;
+        font-size: 0.9rem;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+    .quick-filter-btn[aria-pressed="true"] {
+        background: var(--accent-orange);
+        border-color: var(--accent-orange);
+        color: #ffffff;
+    }
+    .faq-list {
+        max-width: 820px;
+        margin: 0 auto 4rem;
+        display: grid;
+        gap: 0.9rem;
+    }
+    .faq-item {
+        background: var(--surface-2);
+        border: 1px solid var(--card-border);
+        border-radius: 12px;
+        padding: 1rem 1.25rem;
+    }
+    .faq-item summary {
+        font-weight: 800;
+        font-size: 1.02rem;
+        color: var(--text-earth-dark);
+        cursor: pointer;
+    }
+    .faq-item p {
+        margin-top: 0.75rem;
+        color: var(--muted-stone);
+        font-size: 0.95rem;
+        line-height: 1.75;
+    }
 </style>
 @endpush
 
@@ -243,6 +290,12 @@
 <section id="programs">
     <span class="section-index">01 / مسارات التعلّم</span><h2 class="section-title">خطوتك القادمة، تبدأ هنا.</h2>
     <p class="section-subtitle">اختر تجربة تناسبك، ثم استعرض تفاصيل الدفعة ومواعيدها وحالة التسجيل.</p>
+    <div class="quick-filter-pills" role="group" aria-label="تصفية سريعة للبرامج واللقاءات">
+        <button type="button" class="quick-filter-btn" data-quick-filter="all" aria-pressed="true">الكل</button>
+        <button type="button" class="quick-filter-btn" data-quick-filter="bootcamp" aria-pressed="false">معسكرات</button>
+        <button type="button" class="quick-filter-btn" data-quick-filter="workshop" aria-pressed="false">ورشات</button>
+        <button type="button" class="quick-filter-btn" data-quick-filter="recorded" aria-pressed="false">لقاءات مسجّلة</button>
+    </div>
     <div class="catalog-tools">
         <div><label for="program-search">ابحث عن برنامج يناسبك</label><input id="program-search" type="search" placeholder="اسم البرنامج أو المهارة…" aria-describedby="catalog-count"></div>
         <div><label for="program-type">نوع التجربة</label><select id="program-type"><option value="all">جميع البرامج</option><option value="bootcamp">المعسكرات</option><option value="workshop">ورش العمل</option></select></div>
@@ -263,12 +316,39 @@
 
                     <div class="run-list">
                         @foreach($program->runs as $run)
-                            <div class="run-item">
+                            @php
+                                $durationLabel = null;
+                                if ($run->starts_at && $run->ends_at && $run->ends_at->gt($run->starts_at)) {
+                                    $diffHours = max(1, (int) $run->starts_at->diffInHours($run->ends_at));
+                                    if ($diffHours >= 24 * 7) {
+                                        $weeks = (int) ceil($diffHours / (24 * 7));
+                                        $durationLabel = $weeks === 1 ? 'أسبوع واحد' : ($weeks === 2 ? 'أسبوعان' : "{$weeks} أسابيع");
+                                    } elseif ($diffHours >= 24) {
+                                        $days = (int) ceil($diffHours / 24);
+                                        $durationLabel = $days === 1 ? 'يوم واحد' : ($days === 2 ? 'يومان' : "{$days} أيام");
+                                    } else {
+                                        $durationLabel = $diffHours === 1 ? 'ساعة واحدة' : ($diffHours === 2 ? 'ساعتان' : "{$diffHours} ساعات");
+                                    }
+                                }
+                            @endphp
+                            <div class="run-item" style="flex-wrap: wrap; gap: 0.65rem;">
                                 <div>
-                                    <strong style="color: var(--text-earth-dark); display: block;">{{ $run->cohort_title }}</strong>
-                                    <small style="color: var(--muted-stone);">
-                                        {{ $run->status === 'registration_open' ? ' التسجيل مفتوح' : ' جارية حالياً' }}
-                                    </small>
+                                    <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.25rem;">
+                                        <strong style="color: var(--text-earth-dark);">{{ $run->cohort_title }}</strong>
+                                        <span class="badge-status" style="{{ $run->status === 'registration_open' ? 'background: var(--success-bg); color: var(--success);' : '' }}">
+                                            {{ $run->status === 'registration_open' ? 'التسجيل مفتوح' : 'جارية حالياً' }}
+                                        </span>
+                                    </div>
+                                    <div style="display: flex; gap: 0.75rem; flex-wrap: wrap; font-size: 0.8rem; color: var(--muted-stone);">
+                                        @if($run->starts_at)
+                                            <span>تاريخ البدء: <strong>{{ $run->starts_at->format('Y-m-d') }}</strong></span>
+                                        @elseif($run->registration_starts_at)
+                                            <span>فتح التسجيل: <strong>{{ $run->registration_starts_at->format('Y-m-d') }}</strong></span>
+                                        @endif
+                                        @if($durationLabel)
+                                            <span>المدة: <strong>{{ $durationLabel }}</strong></span>
+                                        @endif
+                                    </div>
                                 </div>
                                 <a href="{{ route('public.runs.show', ['programSlug' => $program->slug, 'runCode' => $run->run_code]) }}" class="btn-cta" style="padding: 0.4rem 0.9rem; font-size: 0.85rem;">
                                     {{ $run->status === 'registration_open' ? 'عرض البرنامج والتقديم' : 'عرض تفاصيل الدفعة' }}
@@ -356,6 +436,31 @@
     </div>
 </section>
 @endif
+
+<!-- FAQ Section -->
+<section id="faq">
+    <span class="section-index">04 / أسئلة شائعة</span>
+    <h2 class="section-title">الأسئلة الشائعة</h2>
+    <p class="section-subtitle">إجابات مختصرة حول برامج بنيان وشروط الالتحاق والشهادات</p>
+    <div class="faq-list">
+        <details class="faq-item" open>
+            <summary>هل برامج ومعسكرات منصة بنيان مجانية؟</summary>
+            <p>نعم، كافة المعسكرات التدريبية وورش العمل واللقاءات المسجّلة مجانية بالكامل ومقدمة كمبادرة تقنية مجتمعية دون أي رسوم مالية.</p>
+        </details>
+        <details class="faq-item">
+            <summary>ما الالتزام الأسبوعي المطلوب في المعسكرات؟</summary>
+            <p>تتطلب المعسكرات المكثفة متابعة يومية منتظمة (بمتوسط 10 إلى 15 ساعة أسبوعياً)، تشمل تسجيل الإنجاز اليومي، حضور الجلسات التفاعلية، وتسليم المشاريع التطبيقية في مواعيدها.</p>
+        </details>
+        <details class="faq-item">
+            <summary>كيف تتم آلية التقديم والفرز والقبول؟</summary>
+            <p>تُملأ استمارة الدفعة المتاحة على صفحة البرنامج، ثم يتم تأكيد البريد الإلكتروني عبر رابط التحقق المرسل إليك، وتخضع الطلبات للمراجعة والفرز (مع مقابلة سريعة للمعسكرات) قبل إرسال قرار القبول النهائي.</p>
+        </details>
+        <details class="faq-item">
+            <summary>هل تمنح المنصة شهادات موثّقة وقابلة للتحقق؟</summary>
+            <p>نعم، يحصل المشاركون المؤكّد حضورهم في الورش وخريجو المعسكرات على شهادات رقمية برمز تحقق فريد ورابط عام قابل للطباعة والإضافة المباشرة إلى ملف LinkedIn.</p>
+        </details>
+    </div>
+</section>
 
 <!-- Community Inquiries / Join Us -->
 <section id="inquiries" class="inquiry-layout"><div class="inquiry-intro"><span class="section-index">معًا نبني الأثر</span><h2>خبرتك تصنع<br>بداية لغيرك.</h2><p>مساحة للمرشدين والمتطوعين والشركاء. أخبرنا بما يمكنك تقديمه، وسيتواصل فريق بنيان معك لمناقشة فرص التعاون.</p></div>

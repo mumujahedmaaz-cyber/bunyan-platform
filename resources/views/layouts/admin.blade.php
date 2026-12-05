@@ -315,6 +315,9 @@
             <li class="{{ request()->routeIs('admin.dashboard') ? 'active' : '' }}">
                 <a href="{{ route('admin.dashboard') }}"><x-icon name="chart" /> النظرة العامة والمؤشرات</a>
             </li>
+            <li class="{{ request()->routeIs('admin.users.*') ? 'active' : '' }}">
+                <a href="{{ route('admin.users.index') }}"><x-icon name="users" /> إدارة المستخدمين</a>
+            </li>
             @endcan
             @can('manage-programs')
             <li class="{{ request()->routeIs('admin.programs.*') ? 'active' : '' }}">

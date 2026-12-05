@@ -31,6 +31,7 @@ class StudentPortalController extends Controller
         $applications = collect();
         $enrollments = collect();
         $certificates = collect();
+        $buddyInfoByEnrollment = [];
 
         if ($student) {
             $applications = Application::with(['programRun.program'])
@@ -42,6 +43,10 @@ class StudentPortalController extends Controller
 
             $enrollments = BootcampEnrollment::with([
                 'programRun.program',
+                'programRun.stages' => fn ($q) => $q->orderBy('stage_number'),
+                'stageProgresses',
+                'activeBuddyMembership.buddyPair.lowEnrollment.application.student',
+                'activeBuddyMembership.buddyPair.highEnrollment.application.student',
                 'currentStage.tasks' => fn ($q) => $q->orderBy('id'),
                 'currentStage.sessions' => fn ($q) => $q->orderBy('scheduled_at')->orderBy('id'),
                 'dailyLogs' => fn ($q) => $q->latest('log_date')->limit(7),
@@ -50,6 +55,24 @@ class StudentPortalController extends Controller
                 ->whereIn('application_id', $applicationIds)
                 ->latest()
                 ->get();
+
+            foreach ($enrollments as $enrollment) {
+                $pair = $enrollment->activeBuddyMembership?->buddyPair;
+                if ($pair !== null && $pair->status === 'active') {
+                    $partnerEnrollment = (int) $pair->enrollment_low_id === (int) $enrollment->id
+                        ? $pair->highEnrollment
+                        : $pair->lowEnrollment;
+                    $partnerStudent = $partnerEnrollment?->application?->student;
+                    if ($partnerStudent !== null) {
+                        $buddyInfoByEnrollment[$enrollment->id] = [
+                            'name' => $partnerStudent->full_name,
+                            'email' => $partnerStudent->email,
+                            'telegram_username' => $partnerStudent->telegram_username_cached,
+                            'shared_streak_days' => (int) $pair->shared_streak_days,
+                        ];
+                    }
+                }
+            }
 
             $certificates = Certificate::with('programRun.program')
                 ->where('student_id', $student->id)
@@ -64,6 +87,7 @@ class StudentPortalController extends Controller
             'applications' => $applications,
             'enrollments' => $enrollments,
             'certificates' => $certificates,
+            'buddyInfoByEnrollment' => $buddyInfoByEnrollment,
         ]);
     }
 

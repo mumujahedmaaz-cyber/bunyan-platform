@@ -22,6 +22,7 @@
     $submissionStatusLabels = [
         'pending_review' => 'قيد المراجعة',
         'approved' => 'مقبول',
+        'approved_distinction' => 'مقبول بامتياز',
         'changes_requested' => 'مطلوب تعديلات',
     ];
 
@@ -84,6 +85,64 @@
                 </div>
             </div>
 
+            {{-- Stage Progress Bar --}}
+            @php
+                $allStages = $enrollment->programRun?->stages ?? collect();
+            @endphp
+            @if($allStages->isNotEmpty())
+                <div style="background:var(--bg-sand);padding:16px;border-radius:12px;border:1px solid var(--card-border);">
+                    <strong style="display:block;margin-bottom:10px;">مسار تقدم المراحل</strong>
+                    <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(170px, 1fr));gap:10px;">
+                        @foreach($allStages as $st)
+                            @php
+                                $progress = $enrollment->stageProgresses->firstWhere('stage_id', $st->id);
+                                $isCompleted = $enrollment->academic_status === 'completed_graduated'
+                                    || ($progress && in_array($progress->status, ['passed', 'waived_with_plan'], true))
+                                    || ($stage && (int) $st->stage_number < (int) $stage->stage_number);
+                                $isCurrent = ! $isCompleted && (int) $enrollment->current_stage_id === (int) $st->id;
+                            @endphp
+                            <div style="padding:10px 12px;border-radius:10px;background:var(--card-bg);border:1px solid {{ $isCurrent ? 'var(--accent-orange)' : ($isCompleted ? '#2ecc71' : 'var(--card-border)') }};">
+                                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
+                                    <span style="font-size:0.78rem;color:var(--muted-stone);">المرحلة {{ $st->stage_number }}</span>
+                                    @if($isCompleted)
+                                        <span style="font-size:0.75rem;color:#2ecc71;font-weight:700;">مكتملة ✓</span>
+                                    @elseif($isCurrent)
+                                        <span style="font-size:0.75rem;color:var(--accent-orange);font-weight:700;">الحالية</span>
+                                    @else
+                                        <span style="font-size:0.75rem;color:var(--muted-stone);">قادمة</span>
+                                    @endif
+                                </div>
+                                <div style="font-weight:700;font-size:0.9rem;">{{ $st->title }}</div>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+
+            {{-- Active Buddy Card --}}
+            @php
+                $buddy = $buddyInfoByEnrollment[$enrollment->id] ?? null;
+            @endphp
+            @if($buddy)
+                <div style="background:var(--bg-sand);padding:16px;border-radius:12px;border:1px solid var(--card-border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+                    <div>
+                        <strong style="display:block;margin-bottom:4px;">شريك المعسكر (Buddy)</strong>
+                        <div style="font-size:1rem;font-weight:700;">{{ $buddy['name'] }}</div>
+                        <div style="font-size:0.86rem;color:var(--muted-stone);display:flex;gap:12px;flex-wrap:wrap;margin-top:2px;">
+                            @if($buddy['email'])
+                                <span dir="ltr">{{ $buddy['email'] }}</span>
+                            @endif
+                            @if($buddy['telegram_username'])
+                                <span dir="ltr">{{ '@' . ltrim($buddy['telegram_username'], '@') }}</span>
+                            @endif
+                        </div>
+                    </div>
+                    <span style="background:var(--card-bg);padding:8px 14px;border-radius:10px;border:1px solid var(--card-border);font-size:0.9rem;">
+                        سلسلة الالتزام المشتركة: <strong>{{ $buddy['shared_streak_days'] }} يوم</strong>
+                    </span>
+                </div>
+            @endif
+
             {{-- Stage Sessions --}}
             @if($sessions->isNotEmpty())
                 <div style="background:var(--bg-sand);padding:16px;border-radius:12px;border:1px solid var(--card-border);">
@@ -144,18 +203,24 @@
                         </div>
 
                         @if($latestSub)
-                            <div style="padding:10px 12px;border-radius:8px;background:var(--bg-sand);border:1px solid var(--card-border);margin-bottom:10px;font-size:0.85rem;">
+                            @php
+                                $needsRevision = $latestSub->status === 'changes_requested';
+                            @endphp
+                            <div style="padding:10px 12px;border-radius:8px;background:{{ $needsRevision ? 'rgba(211,84,0,0.14)' : 'var(--bg-sand)' }};border:1px solid {{ $needsRevision ? 'var(--accent-orange)' : 'var(--card-border)' }};margin-bottom:10px;font-size:0.85rem;">
                                 <div>
                                     الحالة: <strong>{{ $submissionStatusLabels[$latestSub->status] ?? $latestSub->status }}</strong>
                                     (الإصدار #{{ $latestSub->version_number }})
                                 </div>
                                 @if($latestSub->reviewer_feedback_text)
-                                    <div style="margin-top:4px;color:var(--muted-stone);">ملاحظات المراجع: {{ $latestSub->reviewer_feedback_text }}</div>
+                                    <div style="margin-top:4px;color:{{ $needsRevision ? 'var(--text-earth)' : 'var(--muted-stone)' }};">
+                                        <strong>{{ $needsRevision ? 'مطلوب تعديلات من المراجع:' : 'ملاحظات المراجع:' }}</strong>
+                                        {{ $latestSub->reviewer_feedback_text }}
+                                    </div>
                                 @endif
                             </div>
                         @endif
 
-                        @if($canSubmitWork && $latestSub?->status !== 'approved')
+                        @if($canSubmitWork && ! in_array($latestSub?->status, ['approved', 'approved_distinction'], true))
                             <form method="POST" action="{{ route('student.tasks.submit', [$enrollment, $task]) }}" style="display:grid;gap:10px;">
                                 @csrf
                                 <div style="display:grid;grid-template-columns:2fr 1fr;gap:10px;">
@@ -171,7 +236,13 @@
                                        style="padding:9px;border-radius:8px;border:1px solid var(--card-border);background:var(--bg-sand);color:var(--text-earth);">
                                 <div>
                                     <button type="submit" class="btn-cta" style="border:none;cursor:pointer;padding:7px 16px;font-size:0.85rem;">
-                                        {{ $latestSub ? 'تحديث تسليم الحل' : 'تسليم الحل' }}
+                                        @if($latestSub?->status === 'changes_requested')
+                                            إعادة تسليم نسخة جديدة (الإصدار #{{ $latestSub->version_number + 1 }})
+                                        @elseif($latestSub)
+                                            تحديث تسليم الحل
+                                        @else
+                                            تسليم الحل
+                                        @endif
                                     </button>
                                 </div>
                             </form>

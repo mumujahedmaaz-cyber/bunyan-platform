@@ -141,10 +141,34 @@
                                     <button type="submit" name="decision" value="failed_eliminated" class="btn-secondary" style="font-size: 0.7rem; padding: 0.2rem 0.4rem; background: var(--danger); color: var(--sand);" onclick="return confirm('تأكيد استبعاد الطالب؟');">استبعاد</button>
                                 </form>
 
+                                <!-- Grant Shield or Exam Leave -->
+                                <details style="display: inline-block;">
+                                    <summary class="btn-secondary" style="font-size: 0.7rem; padding: 0.2rem 0.45rem; cursor: pointer; list-style: none;">درع / إجازة</summary>
+                                    <form action="{{ route('admin.bootcamp.enrollments.grant-shield', $enr) }}" method="POST" style="margin-top: 0.35rem; padding: 0.5rem; background: var(--bg-sand-light); border: 1px solid var(--card-border); border-radius: 6px; display: flex; flex-direction: column; gap: 0.3rem; min-width: 210px;">
+                                        @csrf
+                                        <select name="action_type" class="form-control" style="font-size: 0.72rem; padding: 0.2rem;" required>
+                                            <option value="admin_manual_grant">منح درع إضافي (+1)</option>
+                                            <option value="exam_leave_granted">إجازة امتحانية</option>
+                                            <option value="shield_consumed">استخدام درع (-1)</option>
+                                        </select>
+                                        <div style="display: flex; gap: 0.25rem;">
+                                            <input type="date" name="start_date" value="{{ now()->format('Y-m-d') }}" required class="form-control" style="font-size: 0.7rem; padding: 0.2rem;">
+                                            <input type="date" name="end_date" value="{{ now()->format('Y-m-d') }}" required class="form-control" style="font-size: 0.7rem; padding: 0.2rem;">
+                                        </div>
+                                        <input type="text" name="reason" placeholder="سبب الإجراء..." required maxlength="500" class="form-control" style="font-size: 0.72rem; padding: 0.2rem;">
+                                        <button type="submit" class="btn-cta" style="font-size: 0.72rem; padding: 0.25rem;">تطبيق</button>
+                                    </form>
+                                </details>
+
                                 <!-- Issue Graduation Certificate -->
                                 @if ($enr->academic_status === 'completed_graduated')
-                                    <form action="{{ route('admin.bootcamp.enrollments.issue-certificate', $enr) }}" method="POST" style="display: inline;">
+                                    <form action="{{ route('admin.bootcamp.enrollments.issue-certificate', $enr) }}" method="POST" style="display: inline-flex; flex-direction: column; gap: 0.25rem; background: var(--bg-sand-light); padding: 0.35rem; border-radius: 6px; border: 1px solid var(--card-border);">
                                         @csrf
+                                        <input type="url" name="final_project_github_url" placeholder="رابط مشروع التخرج GitHub (اختياري)" class="form-control" style="font-size: 0.7rem; padding: 0.2rem 0.35rem;">
+                                        <label style="font-size: 0.7rem; display: flex; align-items: center; gap: 4px; cursor: pointer;">
+                                            <input type="checkbox" name="is_project_url_public" value="1">
+                                            إظهار رابط المشروع في صفحة التحقق
+                                        </label>
                                         <button type="submit" class="btn-cta" style="font-size: 0.7rem; padding: 0.2rem 0.5rem;">إصدار الشهادة <x-icon name="award" /></button>
                                     </form>
                                 @endif
@@ -244,6 +268,47 @@
             </form>
         </details>
     </div>
+
+    <!-- Open Daily Blockers -->
+    <div class="card">
+        <h3 style="font-size: 1.1rem; color: var(--text-earth-dark); margin-bottom: 1rem; display: flex; align-items: center; justify-content: space-between;">
+            <span><x-icon name="alert" /> العوائق اليومية المفتوحة ({{ $openBlockers->total() }})</span>
+        </h3>
+        @if ($openBlockers->isEmpty())
+            <div style="text-align: center; color: var(--muted-stone); padding: 1rem;">لا توجد عوائق يومية مفتوحة حالياً.</div>
+        @else
+            <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+                @foreach ($openBlockers as $blocker)
+                    <div style="background: var(--bg-sand-light); padding: 0.75rem; border-radius: 8px; border: 1px solid var(--card-border);">
+                        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem;">
+                            <div>
+                                <strong>{{ $blocker->enrollment?->application?->student?->full_name ?? 'طالب' }}</strong>
+                                <span style="font-size: 0.75rem; color: var(--muted-stone);"> — {{ $blocker->log_date?->format('Y-m-d') ?? $blocker->log_date }}</span>
+                                <p style="font-size: 0.82rem; margin-top: 0.25rem; color: var(--text-earth);">{{ $blocker->blocker_details ?: $blocker->accomplishment_summary }}</p>
+                            </div>
+                            <span class="badge" style="background: var(--warning-bg); color: var(--warning);">
+                                {{ $blocker->blocker_status === 'in_progress' ? 'قيد المتابعة' : 'مفتوح' }}
+                            </span>
+                        </div>
+                        <div style="display: flex; gap: 0.35rem; margin-top: 0.5rem;">
+                            <form action="{{ route('admin.bootcamp.daily-logs.resolve-blocker', $blocker) }}" method="POST">
+                                @csrf
+                                <input type="hidden" name="blocker_status" value="resolved">
+                                <button type="submit" class="btn-cta" style="font-size: 0.75rem; padding: 0.25rem 0.6rem;">تحديد كمحلول</button>
+                            </form>
+                            @if ($blocker->blocker_status === 'open')
+                                <form action="{{ route('admin.bootcamp.daily-logs.resolve-blocker', $blocker) }}" method="POST">
+                                    @csrf
+                                    <input type="hidden" name="blocker_status" value="in_progress">
+                                    <button type="submit" class="btn-secondary" style="font-size: 0.75rem; padding: 0.25rem 0.6rem;">قيد المتابعة</button>
+                                </form>
+                            @endif
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        @endif
+    </div>
 </div>
 
 <!-- Curriculum Stages, Tasks & Sessions -->
@@ -287,9 +352,16 @@
     <div style="display: flex; flex-direction: column; gap: 1.5rem;">
         @foreach ($run->stages as $stage)
             <div style="border: 1px solid var(--card-border); border-radius: 8px; padding: 1rem;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
-                    <h4 style="font-size: 1rem; color: var(--text-earth-dark);">المرحلة {{ $stage->stage_number }}: {{ $stage->title }}</h4>
-                    <span style="font-size: 0.8rem; color: var(--muted-stone);">من {{ $stage->starts_at->format('Y-m-d') }} إلى {{ $stage->ends_at->format('Y-m-d') }} | حصة الدروع: {{ $stage->shield_refill_quota }}</span>
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.5rem;">
+                    <div>
+                        <h4 style="font-size: 1rem; color: var(--text-earth-dark);">المرحلة {{ $stage->stage_number }}: {{ $stage->title }}</h4>
+                        <span style="font-size: 0.8rem; color: var(--muted-stone);">من {{ $stage->starts_at->format('Y-m-d') }} إلى {{ $stage->ends_at->format('Y-m-d') }} | حصة الدروع: {{ $stage->shield_refill_quota }}</span>
+                    </div>
+                    <form action="{{ route('admin.bootcamp.stages.destroy', $stage) }}" method="POST" onsubmit="return confirm('هل أنت متأكد من حذف المرحلة {{ $stage->title }} ومهامها وجلساتها؟');">
+                        @csrf
+                        @method('DELETE')
+                        <button type="submit" class="btn-danger" style="font-size: 0.75rem; padding: 0.25rem 0.5rem;">حذف المرحلة</button>
+                    </form>
                 </div>
 
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 0.75rem;">
@@ -297,9 +369,16 @@
                     <div style="background: var(--bg-sand-light); padding: 0.75rem; border-radius: 6px;">
                         <h5 style="font-size: 0.85rem; margin-bottom: 0.5rem;">المهام والمشاريع ({{ $stage->tasks->count() }})</h5>
                         @foreach ($stage->tasks as $t)
-                            <div style="font-size: 0.8rem; border-bottom: 1px dashed var(--card-border); padding: 0.25rem 0;">
-                                <strong>{{ $t->title }}</strong> (أساسي: +{{ $t->base_points_reward }} | تحسين: +{{ $t->improvement_points_reward }})
-                                @if ($t->is_mandatory_stage_project) <span style="color: var(--danger);">[مشروع إلزامي]</span> @endif
+                            <div style="font-size: 0.8rem; border-bottom: 1px dashed var(--card-border); padding: 0.3rem 0; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
+                                <div>
+                                    <strong>{{ $t->title }}</strong> (أساسي: +{{ $t->base_points_reward }} | تحسين: +{{ $t->improvement_points_reward }})
+                                    @if ($t->is_mandatory_stage_project) <span style="color: var(--danger);">[مشروع إلزامي]</span> @endif
+                                </div>
+                                <form action="{{ route('admin.bootcamp.tasks.destroy', $t) }}" method="POST" onsubmit="return confirm('حذف المهمة «{{ $t->title }}»؟');">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="btn-danger" style="font-size: 0.7rem; padding: 0.15rem 0.45rem;">حذف</button>
+                                </form>
                             </div>
                         @endforeach
                         <!-- Add Task -->
@@ -325,8 +404,43 @@
                     <div style="background: var(--bg-sand-light); padding: 0.75rem; border-radius: 6px;">
                         <h5 style="font-size: 0.85rem; margin-bottom: 0.5rem;">الجلسات المباشرة ({{ $stage->sessions->count() }})</h5>
                         @foreach ($stage->sessions as $s)
-                            <div style="font-size: 0.8rem; border-bottom: 1px dashed var(--card-border); padding: 0.25rem 0;">
-                                <strong>{{ $s->title }}</strong> — {{ $s->scheduled_at->format('Y-m-d H:i') }}
+                            <div style="font-size: 0.8rem; border-bottom: 1px dashed var(--card-border); padding: 0.35rem 0;">
+                                <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
+                                    <div>
+                                        <strong>{{ $s->title }}</strong> — {{ $s->scheduled_at->format('Y-m-d H:i') }}
+                                    </div>
+                                    <form action="{{ route('admin.bootcamp.sessions.destroy', $s) }}" method="POST" onsubmit="return confirm('حذف الجلسة «{{ $s->title }}»؟');">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="btn-danger" style="font-size: 0.7rem; padding: 0.15rem 0.45rem;">حذف</button>
+                                    </form>
+                                </div>
+                                @if ($enrollments->isNotEmpty())
+                                    <details style="margin-top: 0.3rem;">
+                                        <summary style="font-size: 0.72rem; color: var(--accent-orange); cursor: pointer;">تسجيل حضور الطلاب</summary>
+                                        <form action="{{ route('admin.bootcamp.sessions.attendance', $s) }}" method="POST" style="margin-top: 0.35rem; display: flex; flex-wrap: wrap; gap: 0.25rem; align-items: center;">
+                                            @csrf
+                                            <select name="enrollment_id" required class="form-control" style="font-size: 0.72rem; padding: 0.2rem; width: auto; min-width: 140px;">
+                                                @foreach ($enrollments as $enr)
+                                                    <option value="{{ $enr->id }}">{{ $enr->application?->student?->full_name }}</option>
+                                                @endforeach
+                                            </select>
+                                            <select name="status" required class="form-control" style="font-size: 0.72rem; padding: 0.2rem; width: auto;">
+                                                <option value="present_live">حاضر مباشر</option>
+                                                <option value="excused_completed_summary">معذور بملخص</option>
+                                                <option value="absent">غائب</option>
+                                                <option value="unverified">غير مؤكد</option>
+                                            </select>
+                                            <select name="evidence_source" required class="form-control" style="font-size: 0.72rem; padding: 0.2rem; width: auto;">
+                                                <option value="moderator_manual">توثيق مشرف</option>
+                                                <option value="bot_checkin">تسجيل بوت</option>
+                                                <option value="summary_submission">ملخص مسلّم</option>
+                                                <option value="none">بدون</option>
+                                            </select>
+                                            <button type="submit" class="btn-cta" style="font-size: 0.72rem; padding: 0.2rem 0.5rem;">حفظ الحضور</button>
+                                        </form>
+                                    </details>
+                                @endif
                             </div>
                         @endforeach
                         <!-- Add Session -->

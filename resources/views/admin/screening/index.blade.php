@@ -21,7 +21,11 @@
     </div>
 
     <!-- Quick Operations Action Bar -->
-    <div style="display: flex; gap: 0.75rem; align-items: center;">
+    <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
+        <a href="{{ route('admin.runs.applications.export', array_merge(['run' => $run], request()->only(['status', 'interview_confirmed', 'search']))) }}" class="btn-secondary">
+            <x-icon name="file" /> تصدير CSV
+        </a>
+
         <!-- Bulk Reject -->
         <form action="{{ route('admin.runs.bulk-reject', $run) }}" method="POST" onsubmit="return confirm('هل أنت متأكد من تحويل جميع الطلبات التي ما زالت (قيد المراجعة) إلى (اعتذار/رفض)؟ لا يمكن التراجع عن هذا الإجراء.');">
             @csrf
@@ -246,6 +250,16 @@
                                     </form>
                                 </div>
                             @endif
+
+                            <div style="display: flex; gap: 0.35rem; border-top: 1px dashed var(--card-border); padding-top: 0.4rem; margin-top: 0.4rem;">
+                                <form action="{{ route('admin.applications.destroy', $app) }}" method="POST" onsubmit="return confirm('هل أنت متأكد من حذف هذا الطلب وبياناته المرتبطة؟');">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="btn-danger" style="font-size: 0.72rem; padding: 0.2rem 0.45rem;">
+                                        حذف الطلب
+                                    </button>
+                                </form>
+                            </div>
                         </td>
                     </tr>
                 @empty

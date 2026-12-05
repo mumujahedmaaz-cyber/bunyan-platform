@@ -96,6 +96,13 @@
                                     تثبيت في بطاقات الصفحة الرئيسية
                                 </label>
                             </form>
+                            <form action="{{ route('admin.reviews.destroy', $rev) }}" method="POST" onsubmit="return confirm('هل أنت متأكد من حذف هذا التقييم؟');" style="margin-top: 0.4rem;">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" class="btn-danger" style="font-size: 0.75rem; padding: 0.2rem 0.5rem;">
+                                    حذف التقييم
+                                </button>
+                            </form>
                         </td>
                     </tr>
                 @empty

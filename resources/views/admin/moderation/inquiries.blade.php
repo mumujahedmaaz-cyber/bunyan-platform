@@ -107,6 +107,13 @@
                                     تحديث الحالة والملاحظات
                                 </button>
                             </form>
+                            <form action="{{ route('admin.inquiries.destroy', $inq) }}" method="POST" onsubmit="return confirm('هل أنت متأكد من حذف هذا الاستفسار؟');" style="margin-top: 0.35rem;">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" class="btn-danger" style="font-size: 0.75rem; padding: 0.2rem 0.5rem; width: 100%; justify-content: center;">
+                                    حذف
+                                </button>
+                            </form>
                         </td>
                     </tr>
                 @empty

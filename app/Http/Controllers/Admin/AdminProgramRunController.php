@@ -5,12 +5,31 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AccessToken;
+use App\Models\ActiveBuddyMembership;
 use App\Models\Application;
+use App\Models\ApplicationDraft;
+use App\Models\BootcampEnrollment;
+use App\Models\BootcampStage;
+use App\Models\BuddyPair;
+use App\Models\Certificate;
+use App\Models\DailyLog;
+use App\Models\EnrollmentShieldLog;
+use App\Models\EnrollmentStageProgress;
+use App\Models\KnowledgeBaseItem;
+use App\Models\NotificationDelivery;
+use App\Models\PointsLedger;
 use App\Models\Program;
 use App\Models\ProgramFormVersion;
 use App\Models\ProgramRun;
+use App\Models\Review;
+use App\Models\SessionAttendance;
+use App\Models\StageSession;
+use App\Models\StageTask;
+use App\Models\TaskSubmission;
 use App\Services\Automation\TransactionalOutboxService;
 use App\Services\Programs\FormBuilderVersioningService;
+use App\Services\Security\AuditLoggerService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -72,6 +91,35 @@ class AdminProgramRunController extends Controller
         ]);
 
         return back()->with('success_message', 'تمت إضافة البرنامج التدريبي بنجاح.');
+    }
+
+    public function programsDestroy(Program $program, AuditLoggerService $auditLogger): RedirectResponse
+    {
+        if ($program->runs()->exists()) {
+            return back()->withErrors([
+                'delete_error' => 'لا يمكن حذف هذا البرنامج لوجود دفعات مرتبطة به. يرجى حذف دفعاته أو إلغاؤها أولاً.',
+            ]);
+        }
+
+        $title = $program->title;
+
+        DB::transaction(function () use ($program, $auditLogger, $title): void {
+            KnowledgeBaseItem::where('program_id', $program->id)->update(['program_id' => null]);
+
+            $auditLogger->log(
+                actorType: 'user',
+                actorId: (int) Auth::id(),
+                action: 'program.deleted',
+                targetType: 'program',
+                targetId: $program->id,
+                oldValues: ['title' => $title, 'slug' => $program->slug],
+                reason: 'Deleted program with no linked program runs',
+            );
+
+            $program->delete();
+        });
+
+        return back()->with('success_message', "تم حذف البرنامج «{$title}» بنجاح.");
     }
 
     public function runsIndex(): View
@@ -290,5 +338,69 @@ class AdminProgramRunController extends Controller
         });
 
         return back()->with('success_message', "تم تحديث حالة الدفعة بنجاح إلى: {$newStatus}.");
+    }
+
+    public function runsDestroy(ProgramRun $run, AuditLoggerService $auditLogger): RedirectResponse
+    {
+        if (Certificate::where('program_run_id', $run->id)->exists()) {
+            return back()->withErrors([
+                'delete_error' => 'لا يمكن حذف هذه الدفعة لوجود شهادات صادرة مرتبطة بها. لحماية روابط التحقق، يُنصح بتغيير حالتها إلى «ملغاة» بدلاً من الحذف.',
+            ]);
+        }
+
+        $cohortTitle = $run->cohort_title;
+
+        DB::transaction(function () use ($run, $auditLogger, $cohortTitle): void {
+            $appIds = Application::where('program_run_id', $run->id)->pluck('id');
+            $draftIds = ApplicationDraft::where('program_run_id', $run->id)->pluck('id');
+
+            // Clean up bootcamp structure & enrollment dependents first (respecting restrictOnDelete FKs)
+            ActiveBuddyMembership::where('program_run_id', $run->id)->delete();
+            BuddyPair::where('program_run_id', $run->id)->delete();
+            EnrollmentShieldLog::where('program_run_id', $run->id)->delete();
+            DailyLog::where('program_run_id', $run->id)->delete();
+            PointsLedger::where('program_run_id', $run->id)->delete();
+            TaskSubmission::where('program_run_id', $run->id)->delete();
+            SessionAttendance::where('program_run_id', $run->id)->delete();
+            EnrollmentStageProgress::where('program_run_id', $run->id)->delete();
+            BootcampEnrollment::where('program_run_id', $run->id)->delete();
+            StageTask::where('program_run_id', $run->id)->delete();
+            StageSession::where('program_run_id', $run->id)->delete();
+            BootcampStage::where('program_run_id', $run->id)->delete();
+
+            // Clean up reviews, tokens, notification references, applications, drafts, form versions
+            if ($appIds->isNotEmpty()) {
+                Review::whereIn('application_id', $appIds)->delete();
+                AccessToken::whereIn('application_id', $appIds)->delete();
+                NotificationDelivery::whereIn('application_id', $appIds)->update(['application_id' => null]);
+            }
+            Review::where('program_run_id', $run->id)->update(['program_run_id' => null]);
+
+            if ($draftIds->isNotEmpty()) {
+                AccessToken::whereIn('draft_id', $draftIds)->delete();
+                NotificationDelivery::whereIn('draft_id', $draftIds)->update(['draft_id' => null]);
+            }
+
+            Application::where('program_run_id', $run->id)->delete();
+            ApplicationDraft::where('program_run_id', $run->id)->delete();
+
+            $run->update(['active_form_version_id' => null]);
+            ProgramFormVersion::where('program_run_id', $run->id)->delete();
+            KnowledgeBaseItem::where('program_run_id', $run->id)->update(['program_run_id' => null]);
+
+            $auditLogger->log(
+                actorType: 'user',
+                actorId: (int) Auth::id(),
+                action: 'program_run.deleted',
+                targetType: 'program_run',
+                targetId: $run->id,
+                oldValues: ['run_code' => $run->run_code, 'cohort_title' => $cohortTitle],
+                reason: 'Safe deletion of program run without certificates',
+            );
+
+            $run->delete();
+        });
+
+        return redirect()->route('admin.runs.index')->with('success_message', "تم حذف الدفعة «{$cohortTitle}» وتوابعها بنجاح.");
     }
 }

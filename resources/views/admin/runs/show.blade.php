@@ -26,13 +26,18 @@
         </div>
     </div>
 
-    <div class="cohort-actions" style="display: flex; gap: 0.75rem;">
+    <div class="cohort-actions" style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
         <a href="{{ route('public.runs.show', ['programSlug' => $run->program->slug, 'runCode' => $run->run_code]) }}" target="_blank" class="btn-secondary">
             <x-icon name="search" /> معاينة الصفحة العامة
         </a>
         <a href="{{ route('admin.runs.applications.index', $run) }}" class="btn-cta">
             <x-icon name="book" /> غرفة الفرز والقبول ({{ $funnel['applications_count'] }} طلب) &larr;
         </a>
+        <form action="{{ route('admin.runs.destroy', $run) }}" method="POST" onsubmit="return confirm('هل أنت متأكد من حذف هذه الدفعة وكافة توابعها؟ لا يمكن التراجع عن هذا الإجراء.');">
+            @csrf
+            @method('DELETE')
+            <button type="submit" class="btn-danger">حذف الدفعة</button>
+        </form>
     </div>
 </div>
 

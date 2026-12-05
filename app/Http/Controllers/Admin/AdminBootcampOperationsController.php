@@ -10,6 +10,8 @@ use App\Models\BootcampEnrollment;
 use App\Models\BootcampStage;
 use App\Models\BuddyPair;
 use App\Models\DailyLog;
+use App\Models\EnrollmentShieldLog;
+use App\Models\EnrollmentStageProgress;
 use App\Models\KnowledgeBaseItem;
 use App\Models\PointsLedger;
 use App\Models\ProgramRun;
@@ -24,8 +26,10 @@ use App\Services\Bootcamp\PointsLedgerService;
 use App\Services\Bootcamp\TaskSubmissionReviewService;
 use App\Services\Credentials\CertificateAndReviewService;
 use App\Services\Knowledge\KnowledgeBaseService;
+use App\Services\Security\AuditLoggerService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
@@ -173,6 +177,97 @@ class AdminBootcampOperationsController extends Controller
         return back()->with('status', 'تمت جدولة الجلسة بنجاح.');
     }
 
+    public function destroyStage(BootcampStage $stage, AuditLoggerService $auditLogger): RedirectResponse
+    {
+        if ($stage->enrollments()->exists()) {
+            return back()->withErrors([
+                'delete_error' => 'لا يمكن حذف هذه المرحلة لوجود طلاب مسجلين عليها حالياً. يرجى نقل الطلاب إلى مرحلة أخرى أولاً.',
+            ]);
+        }
+
+        $title = $stage->title;
+
+        DB::transaction(function () use ($stage, $auditLogger, $title): void {
+            $taskIds = $stage->tasks()->pluck('id');
+            $sessionIds = $stage->sessions()->pluck('id');
+
+            if ($taskIds->isNotEmpty()) {
+                PointsLedger::whereIn('task_id', $taskIds)->update(['task_id' => null, 'submission_id' => null]);
+                TaskSubmission::whereIn('task_id', $taskIds)->delete();
+            }
+
+            if ($sessionIds->isNotEmpty()) {
+                SessionAttendance::whereIn('session_id', $sessionIds)->delete();
+            }
+
+            EnrollmentShieldLog::where('stage_id', $stage->id)->delete();
+            EnrollmentStageProgress::where('stage_id', $stage->id)->delete();
+            StageTask::where('stage_id', $stage->id)->delete();
+            StageSession::where('stage_id', $stage->id)->delete();
+
+            $auditLogger->log(
+                actorType: 'user',
+                actorId: (int) auth()->id(),
+                action: 'bootcamp_stage.deleted',
+                targetType: 'bootcamp_stage',
+                targetId: $stage->id,
+                oldValues: ['title' => $title, 'stage_number' => $stage->stage_number],
+                reason: 'Deleted bootcamp stage without enrolled students',
+            );
+
+            $stage->delete();
+        });
+
+        return back()->with('status', "تم حذف المرحلة «{$title}» بنجاح.");
+    }
+
+    public function destroyTask(StageTask $task, AuditLoggerService $auditLogger): RedirectResponse
+    {
+        $title = $task->title;
+
+        DB::transaction(function () use ($task, $auditLogger, $title): void {
+            PointsLedger::where('task_id', $task->id)->update(['task_id' => null, 'submission_id' => null]);
+            TaskSubmission::where('task_id', $task->id)->delete();
+
+            $auditLogger->log(
+                actorType: 'user',
+                actorId: (int) auth()->id(),
+                action: 'stage_task.deleted',
+                targetType: 'stage_task',
+                targetId: $task->id,
+                oldValues: ['title' => $title, 'stage_id' => $task->stage_id],
+                reason: 'Deleted stage task',
+            );
+
+            $task->delete();
+        });
+
+        return back()->with('status', "تم حذف المهمة «{$title}» بنجاح.");
+    }
+
+    public function destroySession(StageSession $session, AuditLoggerService $auditLogger): RedirectResponse
+    {
+        $title = $session->title;
+
+        DB::transaction(function () use ($session, $auditLogger, $title): void {
+            SessionAttendance::where('session_id', $session->id)->delete();
+
+            $auditLogger->log(
+                actorType: 'user',
+                actorId: (int) auth()->id(),
+                action: 'stage_session.deleted',
+                targetType: 'stage_session',
+                targetId: $session->id,
+                oldValues: ['title' => $title, 'stage_id' => $session->stage_id],
+                reason: 'Deleted stage session',
+            );
+
+            $session->delete();
+        });
+
+        return back()->with('status', "تم حذف الجلسة «{$title}» بنجاح.");
+    }
+
     public function transitionStage(Request $request, BootcampEnrollment $enrollment): RedirectResponse
     {
         $validated = $request->validate([
@@ -279,6 +374,31 @@ class AdminBootcampOperationsController extends Controller
         );
 
         return back()->with('status', 'تم اعتماد توثيق الإنجاز المتأخر وتحديث مسار التتابع بنجاح.');
+    }
+
+    public function resolveBlocker(Request $request, DailyLog $dailyLog, AuditLoggerService $auditLogger): RedirectResponse
+    {
+        $validated = $request->validate([
+            'blocker_status' => ['sometimes', 'in:open,in_progress,resolved'],
+        ]);
+
+        $newStatus = $validated['blocker_status'] ?? 'resolved';
+        $oldStatus = $dailyLog->blocker_status;
+
+        $dailyLog->update(['blocker_status' => $newStatus]);
+
+        $auditLogger->log(
+            actorType: 'user',
+            actorId: (int) auth()->id(),
+            action: 'daily_log.blocker_updated',
+            targetType: 'daily_log',
+            targetId: $dailyLog->id,
+            oldValues: ['blocker_status' => $oldStatus],
+            newValues: ['blocker_status' => $newStatus],
+            reason: 'Updated daily log blocker status from bootcamp workspace',
+        );
+
+        return back()->with('status', 'تم تحديث حالة العائق اليومي بنجاح.');
     }
 
     public function createBuddyPair(Request $request, ProgramRun $run): RedirectResponse

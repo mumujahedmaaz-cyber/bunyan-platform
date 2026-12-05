@@ -84,6 +84,72 @@
         font-size: 1.1rem;
         color: var(--text-earth-dark);
     }
+    .cert-brand-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        border-bottom: 2px solid var(--card-border);
+        padding-bottom: 1rem;
+        margin-bottom: 1.75rem;
+        text-align: right;
+    }
+    .cert-seal {
+        border: 2px solid var(--accent-orange);
+        color: var(--accent-orange);
+        padding: 0.35rem 0.9rem;
+        border-radius: 999px;
+        font-size: 0.85rem;
+        font-weight: 800;
+    }
+    .cert-actions {
+        display: flex;
+        justify-content: center;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+        margin-top: 1.75rem;
+    }
+    @media print {
+        @page {
+            size: A4 landscape;
+            margin: 14mm;
+        }
+        body {
+            background: #ffffff !important;
+            color: #1f1916 !important;
+        }
+        .navbar,
+        footer,
+        #scrollToTopBtn,
+        .cert-actions {
+            display: none !important;
+        }
+        .public-main {
+            padding: 0 !important;
+            margin: 0 !important;
+        }
+        .cert-container {
+            max-width: 100% !important;
+            margin: 0 !important;
+        }
+        .cert-card {
+            background: #ffffff !important;
+            color: #1f1916 !important;
+            border: 4px double #8c5a3c !important;
+            box-shadow: none !important;
+            padding: 2rem !important;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .cert-recipient,
+        .cert-code,
+        .detail-item strong {
+            color: #1f1916 !important;
+        }
+        .cert-details-grid {
+            background: #faf7f2 !important;
+            border-color: #d6c8b8 !important;
+        }
+    }
 </style>
 @endpush
 
@@ -132,6 +198,14 @@
                 </p>
             </div>
         @else
+            <div class="cert-brand-header">
+                <div>
+                    <strong style="font-size: 1.25rem; display: block;">منصة بنيان</strong>
+                    <span style="font-size: 0.82rem; color: var(--muted-stone);">وثيقة تحقق رقمية معتمدة</span>
+                </div>
+                <span class="cert-seal">بُنيان · إنجاز موثّق</span>
+            </div>
+
             @if($payload['status'] === 'active')
                 <div class="cert-badge-active">
                     <span><x-icon name="check" /></span>
@@ -197,6 +271,32 @@
             <div style="margin-top: 1.5rem; text-align: center;">
                 <a href="{{ $payload['final_project_github_url'] }}" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="font-size: 1rem;">
                     <x-icon name="code" /> استعراض المشروع النهائي على GitHub &rarr;
+                </a>
+            </div>
+        @endif
+
+        @if($payload['status'] === 'active')
+            @php
+                $issuedCarbon = \Illuminate\Support\Carbon::parse($payload['issued_at']);
+                $certTypeTitle = $payload['certificate_type'] === 'bootcamp_completion' ? 'شهادة إتمام معسكر' : 'شهادة حضور ورشة عمل';
+                $certTitleForLinkedIn = trim($certTypeTitle . ': ' . ($payload['program_title'] ?: $payload['cohort_title']));
+                $verifyPageUrl = route('public.certificates.verify', ['verificationCode' => $payload['verification_code']]);
+                $linkedInAddUrl = 'https://www.linkedin.com/profile/add?' . http_build_query([
+                    'startTask' => 'CERTIFICATION_NAME',
+                    'name' => $certTitleForLinkedIn,
+                    'organizationName' => 'منصة بنيان',
+                    'issueYear' => $issuedCarbon->year,
+                    'issueMonth' => $issuedCarbon->month,
+                    'certUrl' => $verifyPageUrl,
+                    'certId' => $payload['verification_code'],
+                ]);
+            @endphp
+            <div class="cert-actions">
+                <button type="button" onclick="window.print()" class="btn-cta" style="border: none; cursor: pointer;">
+                    <x-icon name="file" /> طباعة / حفظ كـ PDF
+                </button>
+                <a href="{{ $linkedInAddUrl }}" target="_blank" rel="noopener noreferrer" class="btn-secondary">
+                    <x-icon name="award" /> أضفها إلى LinkedIn
                 </a>
             </div>
         @endif

@@ -69,6 +69,7 @@
                         <th>الدفعات</th>
                         <th>الحالة</th>
                         <th>تاريخ الإنشاء</th>
+                        <th>إجراءات</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -105,10 +106,17 @@
                             <td style="font-size: 0.8rem; color: var(--muted-stone);">
                                 {{ $prog->created_at->format('Y-m-d') }}
                             </td>
+                            <td>
+                                <form action="{{ route('admin.programs.destroy', $prog) }}" method="POST" onsubmit="return confirm('هل أنت متأكد من حذف هذا البرنامج نهائياً؟');">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="btn-danger" style="font-size: 0.78rem; padding: 0.25rem 0.6rem;">حذف</button>
+                                </form>
+                            </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" style="text-align: center; padding: 2rem; color: var(--muted-stone);">
+                            <td colspan="7" style="text-align: center; padding: 2rem; color: var(--muted-stone);">
                                 لا توجد برامج مسجلة حتى الآن.
                             </td>
                         </tr>

@@ -149,10 +149,15 @@
                                 </a>
                             </td>
                             <td>
-                                <div style="display: flex; gap: 0.4rem;">
+                                <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
                                     <a href="{{ route('admin.runs.show', $run) }}" class="btn-secondary" style="font-size: 0.8rem; padding: 0.3rem 0.6rem;">
                                         غرفة العمليات &larr;
                                     </a>
+                                    <form action="{{ route('admin.runs.destroy', $run) }}" method="POST" onsubmit="return confirm('هل أنت متأكد من حذف الدفعة وكافة طلباتها وبياناتها (في حال عدم وجود شهادات صادرة)؟');">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="btn-danger" style="font-size: 0.8rem; padding: 0.3rem 0.6rem;">حذف</button>
+                                    </form>
                                 </div>
                             </td>
                         </tr>

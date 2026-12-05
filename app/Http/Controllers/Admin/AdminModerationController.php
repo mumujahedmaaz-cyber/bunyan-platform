@@ -15,6 +15,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class AdminModerationController extends Controller
 {
@@ -72,6 +73,25 @@ class AdminModerationController extends Controller
         );
 
         return back()->with('success_message', 'تم تحديث حالة التقييم بنجاح.');
+    }
+
+    public function reviewsDestroy(Review $review, AuditLoggerService $auditLogger): RedirectResponse
+    {
+        DB::transaction(function () use ($review, $auditLogger): void {
+            $auditLogger->log(
+                actorType: 'user',
+                actorId: (int) Auth::id(),
+                action: 'review.deleted',
+                targetType: 'review',
+                targetId: $review->id,
+                oldValues: ['student_id' => $review->student_id, 'rating' => $review->rating],
+                reason: 'Deleted review from moderation panel',
+            );
+
+            $review->delete();
+        });
+
+        return back()->with('success_message', 'تم حذف التقييم بنجاح.');
     }
 
     // ──────────────────────────────────────────────────────────────────
@@ -170,5 +190,26 @@ class AdminModerationController extends Controller
         ]);
 
         return back()->with('success_message', "تم تحديث حالة طلب التواصل #{$inquiry->id} بنجاح.");
+    }
+
+    public function inquiriesDestroy(Inquiry $inquiry, AuditLoggerService $auditLogger): RedirectResponse
+    {
+        $inquiryId = $inquiry->id;
+
+        DB::transaction(function () use ($inquiry, $auditLogger): void {
+            $auditLogger->log(
+                actorType: 'user',
+                actorId: (int) Auth::id(),
+                action: 'inquiry.deleted',
+                targetType: 'inquiry',
+                targetId: $inquiry->id,
+                oldValues: ['email' => $inquiry->email, 'inquiry_type' => $inquiry->inquiry_type],
+                reason: 'Deleted inquiry from moderation panel',
+            );
+
+            $inquiry->delete();
+        });
+
+        return back()->with('success_message', "تم حذف طلب التواصل #{$inquiryId} بنجاح.");
     }
 }

@@ -7,13 +7,33 @@
 <div class="card" style="padding: 0; overflow: hidden;">
     <div style="padding: 1.25rem; border-bottom: 1px solid var(--card-border); display: flex; justify-content: space-between; align-items: center;">
         <h2 class="card-title" style="margin-bottom: 0;">سجل طلبات التواصل ({{ $inquiries->total() }})</h2>
-        <div style="display: flex; gap: 0.5rem;">
-            <a href="{{ route('admin.inquiries.index') }}" class="btn-secondary" style="{{ !request('status') ? 'background: var(--accent-orange); color: var(--sand);' : '' }}">الكل</a>
-            <a href="{{ route('admin.inquiries.index', ['status' => 'new']) }}" class="btn-secondary" style="{{ request('status') === 'new' ? 'background: var(--sand); color: var(--sand);' : '' }}">جديد</a>
-            <a href="{{ route('admin.inquiries.index', ['status' => 'under_review']) }}" class="btn-secondary" style="{{ request('status') === 'under_review' ? 'background: var(--warning); color: var(--sand);' : '' }}">قيد المراجعة</a>
-            <a href="{{ route('admin.inquiries.index', ['status' => 'contacted']) }}" class="btn-secondary" style="{{ request('status') === 'contacted' ? 'background: var(--sand); color: var(--sand);' : '' }}">تم التواصل</a>
-            <a href="{{ route('admin.inquiries.index', ['status' => 'accepted_onboarded']) }}" class="btn-secondary" style="{{ request('status') === 'accepted_onboarded' ? 'background: var(--success); color: var(--sand);' : '' }}">تم القبول</a>
-        </div>
+        <form method="GET" action="{{ route('admin.inquiries.index') }}" style="display:flex;flex-wrap:wrap;gap:.5rem;">
+            <label>نوع الطلب
+                <select name="type" class="form-control">
+                    <option value="">الكل</option>
+                    @foreach(['volunteer' => 'تطوع', 'mentor' => 'إرشاد', 'sponsor' => 'دعم'] as $value => $label)
+                        <option value="{{ $value }}" @selected(request('type') === $value)>{{ $label }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <label>الحالة
+                <select name="status" class="form-control">
+                    <option value="">الكل</option>
+                    @foreach(['new' => 'جديد', 'under_review' => 'قيد المتابعة', 'archived' => 'مغلق'] as $value => $label)
+                        <option value="{{ $value }}" @selected(request('status') === $value)>{{ $label }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <label>المسؤول
+                <select name="assignee" class="form-control">
+                    <option value="">الكل</option>
+                    @foreach($assignees as $assignee)
+                        <option value="{{ $assignee->id }}" @selected((int) request('assignee') === $assignee->id)>{{ $assignee->name }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <button class="btn-secondary">تصفية</button>
+        </form>
     </div>
 
     <div class="table-responsive">
@@ -62,19 +82,11 @@
                         </td>
 
                         <td>
-                            @if($inq->status === 'new')
-                                <span class="badge badge-under_review">طلب جديد</span>
-                            @elseif($inq->status === 'under_review')
-                                <span class="badge badge-waitlisted">قيد المراجعة</span>
-                            @elseif($inq->status === 'contacted')
-                                <span class="badge" style="background: var(--surface-3); color: var(--sand);">تم التواصل</span>
-                            @elseif($inq->status === 'accepted_onboarded')
-                                <span class="badge badge-accepted">تم القبول والضم</span>
-                            @elseif($inq->status === 'declined')
-                                <span class="badge badge-rejected">اعتذار</span>
-                            @else
-                                <span class="badge" style="background: var(--surface-3); color: var(--secondary-text);">مؤرشف</span>
-                            @endif
+                            {{ match ($inq->status) {
+                                'new' => 'جديد',
+                                'under_review', 'contacted' => 'قيد المتابعة',
+                                default => 'مغلق',
+                            } }}
                         </td>
 
                         <td colspan="2">
@@ -82,16 +94,13 @@
                                 @csrf
                                 @method('PATCH')
                                 <div style="display: flex; gap: 0.35rem;">
-                                    <select name="status" class="form-control" style="font-size: 0.8rem; padding: 0.25rem 0.4rem; height: 30px;">
-                                        <option value="new" {{ $inq->status === 'new' ? 'selected' : '' }}>جديد</option>
-                                        <option value="under_review" {{ $inq->status === 'under_review' ? 'selected' : '' }}>قيد المراجعة</option>
-                                        <option value="contacted" {{ $inq->status === 'contacted' ? 'selected' : '' }}>تم التواصل</option>
-                                        <option value="accepted_onboarded" {{ $inq->status === 'accepted_onboarded' ? 'selected' : '' }}>تم القبول</option>
-                                        <option value="declined" {{ $inq->status === 'declined' ? 'selected' : '' }}>اعتذار</option>
-                                        <option value="archived" {{ $inq->status === 'archived' ? 'selected' : '' }}>أرشفة</option>
+                                    <select name="status" aria-label="حالة الطلب" class="form-control">
+                                        <option value="new" @selected($inq->status === 'new')>جديد</option>
+                                        <option value="under_review" @selected(in_array($inq->status, ['under_review', 'contacted'], true))>قيد المتابعة</option>
+                                        <option value="archived" @selected(in_array($inq->status, ['archived', 'accepted_onboarded', 'declined'], true))>مغلق</option>
                                     </select>
 
-                                    <select name="assigned_to" class="form-control" style="font-size: 0.8rem; padding: 0.25rem 0.4rem; height: 30px;">
+                                    <select name="assigned_to" aria-label="المسؤول" class="form-control" style="font-size: 0.8rem; padding: 0.25rem 0.4rem; height: 30px;">
                                         <option value="">— غير معين —</option>
                                         @foreach($assignees as $assignee)
                                             <option value="{{ $assignee->id }}" {{ $inq->assigned_to == $assignee->id ? 'selected' : '' }}>
@@ -101,7 +110,7 @@
                                     </select>
                                 </div>
 
-                                <textarea name="internal_notes" placeholder="ملاحظات المتابعة الداخلية للمتطوعين..." class="form-control" rows="2" style="font-size: 0.75rem; padding: 0.3rem;">{{ $inq->internal_notes }}</textarea>
+                                <textarea name="internal_notes" aria-label="ملاحظات داخلية" placeholder="ملاحظات المتابعة الداخلية للمتطوعين..." class="form-control" rows="2" style="font-size: 0.75rem; padding: 0.3rem;">{{ $inq->internal_notes }}</textarea>
 
                                 <button type="submit" class="btn-secondary" style="font-size: 0.75rem; padding: 0.25rem 0.5rem; justify-content: center;">
                                     تحديث الحالة والملاحظات

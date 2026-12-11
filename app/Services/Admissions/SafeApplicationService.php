@@ -246,49 +246,88 @@ class SafeApplicationService
                 'submitter_ip' => $submitterIp,
             ]);
 
-            // Refresh to get the generated submitted_email_normalized column.
-            $draft->refresh();
+            return $this->prepareVerification($draft);
+        });
 
-            $tokenData = $this->accessTokenService->issueToken(
-                purpose: 'draft_email_verification',
-                expiresAt: now()->addHours(24),
-                draftId: $draft->id,
-            );
+        $this->sendVerification($result);
 
-            $verificationUrl = rtrim((string) config('app.url'), '/').route('public.applications.verify', ['token' => $tokenData['plain_token']], absolute: false);
-            $expiresAt = $draft->expires_at->min($tokenData['model']->expires_at)->utc()->format('Y-m-d H:i').' UTC';
+        return [
+            'draft' => $result['draft'],
+            'plain_verification_token' => $result['plain_verification_token'],
+        ];
+    }
 
-            $outboxEvent = $this->outboxService->enqueueEvent(
-                eventType: 'send_verification_email',
-                aggregateType: 'application_draft',
-                aggregateId: $draft->id,
-                payload: [
-                    'draft_id' => $draft->id,
-                    'email' => $applicantData['email'],
-                    'plain_token' => $tokenData['plain_token'],
-                    'verification_url' => $verificationUrl,
-                ],
-            );
+    public function resendVerification(ApplicationDraft $draft): void
+    {
+        $result = DB::transaction(function () use ($draft): ?array {
+            $draft = ApplicationDraft::lockForUpdate()->findOrFail($draft->id);
+            if ($draft->status !== 'pending_verification'
+                || $draft->created_at->lt(now()->subDays(30))
+                || $draft->last_verification_sent_at?->gt(now()->subMinute())) {
+                return null;
+            }
 
-            $delivery = NotificationDelivery::create([
-                'idempotency_key' => "draft_verify:{$draft->id}:1",
-                'outbox_event_id' => $outboxEvent->id,
-                'draft_id' => $draft->id,
-                'channel' => 'email',
-                'recipient_address' => $applicantData['email'],
-                'message_type' => 'email_verification',
-                'status' => 'queued',
+            $draft->update([
+                'verification_send_count' => $draft->verification_send_count + 1,
+                'last_verification_sent_at' => now(),
+                'expires_at' => now()->addDay(),
             ]);
 
-            return [
-                'draft' => $draft,
-                'plain_verification_token' => $tokenData['plain_token'],
-                'verification_url' => $verificationUrl,
-                'expires_at' => $expiresAt,
-                'delivery' => $delivery,
-                'outbox' => $outboxEvent,
-            ];
+            return $this->prepareVerification($draft);
         });
+
+        if ($result !== null) {
+            $this->sendVerification($result);
+        }
+    }
+
+    private function prepareVerification(ApplicationDraft $draft): array
+    {
+        $token = $this->accessTokenService->issueToken(
+            purpose: 'draft_email_verification',
+            expiresAt: $draft->expires_at,
+            draftId: $draft->id,
+        );
+        $url = rtrim((string) config('app.url'), '/').route(
+            'public.applications.verify', ['token' => $token['plain_token']], absolute: false,
+        );
+        $outbox = $this->outboxService->enqueueEvent(
+            eventType: 'send_verification_email',
+            aggregateType: 'application_draft',
+            aggregateId: $draft->id,
+            payload: [
+                'draft_id' => $draft->id,
+                'email' => $draft->submitted_email,
+                'plain_token' => $token['plain_token'],
+                'verification_url' => $url,
+            ],
+        );
+        $delivery = NotificationDelivery::create([
+            'idempotency_key' => "draft_verify:{$draft->id}:{$draft->verification_send_count}",
+            'outbox_event_id' => $outbox->id,
+            'draft_id' => $draft->id,
+            'channel' => 'email',
+            'recipient_address' => $draft->submitted_email,
+            'message_type' => 'email_verification',
+            'status' => 'queued',
+        ]);
+
+        return [
+            'draft' => $draft,
+            'plain_verification_token' => $token['plain_token'],
+            'verification_url' => $url,
+            'expires_at' => $draft->expires_at->utc()->format('Y-m-d H:i').' UTC',
+            'delivery' => $delivery,
+            'outbox' => $outbox,
+        ];
+    }
+
+    private function sendVerification(array $result): void
+    {
+        // The scheduled consumer must own the first attempt as well as retries.
+        if (config('services.resend.verification_consumer_enabled')) {
+            return;
+        }
 
         $html = view('emails.verify-registration', [
             'verificationUrl' => $result['verification_url'],
@@ -296,18 +335,13 @@ class SafeApplicationService
         ])->render();
 
         ($this->emailProvider ??= new ResendEmailProvider)->deliverNow(
-            to: $applicantData['email'],
+            to: $result['draft']->submitted_email,
             subject: 'تأكيد بريدك الإلكتروني | بُنيان',
             html: $html,
-            idempotencyKey: "draft_verify:{$result['draft']->id}:1",
+            idempotencyKey: $result['delivery']->idempotency_key,
             delivery: $result['delivery'],
             outbox: $result['outbox'],
         );
-
-        return [
-            'draft' => $result['draft'],
-            'plain_verification_token' => $result['plain_verification_token'],
-        ];
     }
 
     /**
@@ -330,11 +364,11 @@ class SafeApplicationService
                 ->firstOrFail();
 
             if ($draft->status !== 'pending_verification') {
-                throw new \RuntimeException('Draft is not pending verification.');
+                throw new InvalidAccessTokenException('superseded', 'Draft is not pending verification.');
             }
 
             if (! $draft->expires_at->isFuture()) {
-                throw new \RuntimeException('Draft has expired.');
+                throw new InvalidAccessTokenException('expired', 'Draft has expired.');
             }
 
             $programRun = ProgramRun::findOrFail($draft->program_run_id);

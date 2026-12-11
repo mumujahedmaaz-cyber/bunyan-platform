@@ -5,12 +5,14 @@ declare(strict_types=1);
 use App\Http\Controllers\Admin\AdminAuthController;
 use App\Http\Controllers\Admin\AdminBootcampOperationsController;
 use App\Http\Controllers\Admin\AdminModerationController;
+use App\Http\Controllers\Admin\MentorController;
 use App\Http\Controllers\Admin\AdminOverviewController;
 use App\Http\Controllers\Admin\AdminProgramRunController;
 use App\Http\Controllers\Admin\AdminScreeningRoomController;
 use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\Admin\SaddadKnowledgeController;
 use App\Http\Controllers\PublicSite\ApplicationVerificationController;
+use App\Http\Controllers\PublicSite\ApplicationStatusController;
 use App\Http\Controllers\PublicSite\CertificateVerificationController;
 use App\Http\Controllers\PublicSite\HomeController;
 use App\Http\Controllers\PublicSite\ProgramRunController;
@@ -38,6 +40,13 @@ Route::post('/programs/{programSlug}/runs/{runCode}/apply', [ProgramRunControlle
 Route::get('/applications/verify/{token}', [ApplicationVerificationController::class, 'verify'])
     ->name('public.applications.verify');
 
+Route::get('/applications/status', [ApplicationStatusController::class, 'index'])
+    ->name('public.applications.status');
+Route::get('/applications/status/{token}', [ApplicationStatusController::class, 'show'])
+    ->where('token', '[a-f0-9]{64}')->middleware('throttle:30,1')->name('public.applications.status.token');
+Route::post('/applications/status', [ApplicationStatusController::class, 'resend'])
+    ->middleware('throttle:5,1')->name('public.applications.status.resend');
+
 Route::get('/attend/{token}', [WorkshopAttendanceController::class, 'redirect'])
     ->name('public.workshops.attend');
 
@@ -56,6 +65,11 @@ Route::post('/reviews/request-token', [PublicInteractionController::class, 'requ
 Route::post('/reviews', [PublicInteractionController::class, 'submitReview'])
     ->middleware('throttle:10,1')
     ->name('public.reviews.store');
+
+Route::view('/about', 'public.about')->name('public.about');
+Route::view('/privacy', 'public.privacy')->name('public.privacy');
+Route::view('/volunteer', 'public.participate', ['support' => false])->name('public.volunteer');
+Route::view('/support', 'public.participate', ['support' => true])->name('public.support');
 
 Route::post('/inquiries', [PublicInteractionController::class, 'submitInquiry'])
     ->middleware('throttle:10,1')
@@ -109,10 +123,15 @@ Route::prefix('admin')
         Route::patch('metrics/{metric}', [AdminOverviewController::class, 'updateMetric'])->name('metrics.update')->middleware('can:manage-overview');
 
         // Users & Students Management
-        Route::get('users', [AdminUserController::class, 'index'])->name('users.index')->middleware('can:manage-overview');
-        Route::post('users', [AdminUserController::class, 'store'])->name('users.store')->middleware('can:manage-overview');
-        Route::patch('users/{user}/toggle-active', [AdminUserController::class, 'toggleActive'])->name('users.toggle-active')->middleware('can:manage-overview');
-        Route::delete('users/{user}', [AdminUserController::class, 'destroy'])->name('users.destroy')->middleware('can:manage-overview');
+        Route::get('users', [AdminUserController::class, 'index'])->name('users.index')->middleware('can:manage-users');
+        Route::post('users', [AdminUserController::class, 'store'])->name('users.store')->middleware('can:manage-users');
+        Route::patch('users/{user}/toggle-active', [AdminUserController::class, 'toggleActive'])->name('users.toggle-active')->middleware('can:manage-users');
+        Route::delete('users/{user}', [AdminUserController::class, 'destroy'])->name('users.destroy')->middleware('can:manage-users');
+
+        Route::patch('users/{user}/responsibilities', [AdminUserController::class, 'updateResponsibilities'])
+            ->name('users.responsibilities')->middleware('can:manage-users');
+        Route::get('mentoring', [MentorController::class, 'index'])->name('mentor.index')->middleware('can:mentor-dashboard');
+        Route::get('mentoring/{run}', [MentorController::class, 'show'])->name('mentor.show')->middleware('can:mentor-run,run');
 
         // Programs & Program Runs
         Route::get('programs', [AdminProgramRunController::class, 'programsIndex'])->name('programs.index')->middleware('can:manage-programs');
@@ -163,12 +182,12 @@ Route::prefix('admin')
         Route::delete('sessions/{session}', [AdminBootcampOperationsController::class, 'destroySession'])->name('bootcamp.sessions.destroy')->middleware('can:manage-bootcamp-structure');
         Route::post('sessions/{session}/attendance', [AdminBootcampOperationsController::class, 'recordSessionAttendance'])->name('bootcamp.sessions.attendance')->middleware('can:manage-bootcamp-structure');
         Route::post('enrollments/{enrollment}/stage-transition', [AdminBootcampOperationsController::class, 'transitionStage'])->name('bootcamp.enrollments.stage-transition')->middleware('can:transition-stages');
-        Route::post('submissions/{submission}/review', [AdminBootcampOperationsController::class, 'reviewSubmission'])->name('bootcamp.submissions.review')->middleware('can:review-submissions');
+        Route::post('submissions/{submission}/review', [AdminBootcampOperationsController::class, 'reviewSubmission'])->name('bootcamp.submissions.review')->middleware('can:review-submissions,submission');
         Route::post('enrollments/{enrollment}/reverse-points/{ledger}', [AdminBootcampOperationsController::class, 'reversePoints'])->name('bootcamp.enrollments.reverse-points')->middleware('can:reverse-points');
         Route::post('enrollments/{enrollment}/peer-help', [AdminBootcampOperationsController::class, 'awardPeerHelp'])->name('bootcamp.enrollments.peer-help')->middleware('can:reverse-points');
         Route::post('enrollments/{enrollment}/grant-shield-or-leave', [AdminBootcampOperationsController::class, 'grantShieldOrLeave'])->name('bootcamp.enrollments.grant-shield')->middleware('can:grant-shields-leave');
         Route::post('enrollments/{enrollment}/backfill-log', [AdminBootcampOperationsController::class, 'backfillLog'])->name('bootcamp.enrollments.backfill-log')->middleware('can:backfill-daily-logs');
-        Route::post('daily-logs/{dailyLog}/resolve-blocker', [AdminBootcampOperationsController::class, 'resolveBlocker'])->name('bootcamp.daily-logs.resolve-blocker')->middleware('can:backfill-daily-logs');
+        Route::post('daily-logs/{dailyLog}/resolve-blocker', [AdminBootcampOperationsController::class, 'resolveBlocker'])->name('bootcamp.daily-logs.resolve-blocker')->middleware('can:resolve-blocker,dailyLog');
         Route::post('runs/{run}/buddy-pairs', [AdminBootcampOperationsController::class, 'createBuddyPair'])->name('bootcamp.buddy-pairs.store')->middleware('can:manage-buddies');
         Route::post('buddy-pairs/{pair}/end', [AdminBootcampOperationsController::class, 'endBuddyPair'])->name('bootcamp.buddy-pairs.end')->middleware('can:manage-buddies');
         Route::post('enrollments/{enrollment}/issue-bootcamp-certificate', [AdminBootcampOperationsController::class, 'issueBootcampCertificate'])->name('bootcamp.enrollments.issue-certificate')->middleware('can:issue-bootcamp-certificates');

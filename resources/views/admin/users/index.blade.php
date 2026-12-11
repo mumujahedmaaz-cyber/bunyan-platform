@@ -12,6 +12,14 @@
 
         <form action="{{ route('admin.users.store') }}" method="POST">
             @csrf
+            <div class="form-group">
+                <label for="new-staff-role">مسؤولية الحساب</label>
+                <select name="role" id="new-staff-role" class="form-control">
+                    <option value="coordinator">منسّق برامج</option>
+                    <option value="mentor">مرشد</option>
+                    <option value="admin">مسؤول المنصة</option>
+                </select>
+            </div>
             <div style="margin-bottom: 1rem;">
                 <label style="display: block; font-weight: 700; margin-bottom: 0.35rem; font-size: 0.85rem;">الاسم الكامل *</label>
                 <input type="text" name="name" class="form-control" value="{{ old('name') }}" required maxlength="150" placeholder="مثال: أحمد العبدالله">
@@ -76,7 +84,9 @@
                             </td>
                             <td>
                                 @if($u->isAdmin())
-                                    <span class="badge" style="background: var(--surface-3); color: var(--sand);">مدير</span>
+                                    <span class="badge" style="background: var(--surface-3); color: var(--sand);">مسؤول المنصة</span>
+                                @elseif($u->isStaff())
+                                    <span class="badge">{{ implode("، ", array_filter([$u->hasStaffResponsibility("coordinator") ? "منسّق برامج" : null, $u->hasStaffResponsibility("mentor") ? "مرشد" : null])) }}</span>
                                 @else
                                     <span class="badge" style="background: var(--warning-bg); color: var(--warning);">طالب</span>
                                 @endif
@@ -96,6 +106,26 @@
                                     <span class="badge" style="background: var(--bg-sand-light); color: var(--muted-stone);">حسابك الحالي</span>
                                 @else
                                     <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+                                        @if($u->role === 'staff')
+                                            <form action="{{ route('admin.users.responsibilities', $u) }}" method="POST">
+                                                @csrf
+                                                @method('PATCH')
+                                                <fieldset>
+                                                    <legend>المسؤوليات</legend>
+                                                    <label><input type="checkbox" name="responsibilities[]" value="coordinator" @checked($u->hasStaffResponsibility('coordinator'))> منسّق برامج</label>
+                                                    <label><input type="checkbox" name="responsibilities[]" value="mentor" @checked($u->hasStaffResponsibility('mentor'))> مرشد</label>
+                                                </fieldset>
+                                                <fieldset>
+                                                    <legend>المعسكرات المسندة للإرشاد</legend>
+                                                    @forelse($bootcamps as $bootcamp)
+                                                        <label><input type="checkbox" name="runs[]" value="{{ $bootcamp->id }}" @checked($u->mentoredRuns->contains($bootcamp))> {{ $bootcamp->cohort_title }}</label>
+                                                    @empty
+                                                        <p>لا توجد معسكرات بعد.</p>
+                                                    @endforelse
+                                                </fieldset>
+                                                <button class="btn-secondary">حفظ المسؤوليات</button>
+                                            </form>
+                                        @endif
                                         <form action="{{ route('admin.users.toggle-active', $u) }}" method="POST">
                                             @csrf
                                             @method('PATCH')

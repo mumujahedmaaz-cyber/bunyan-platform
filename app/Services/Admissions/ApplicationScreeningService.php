@@ -277,7 +277,7 @@ class ApplicationScreeningService
             ];
         });
 
-        if ($batch['items'] !== []) {
+        if ($batch['items'] !== [] && ! config('services.resend.verification_consumer_enabled')) {
             $provider = $this->emailProvider ??= new ResendEmailProvider;
             $programRun = $batch['program_run'];
             $title = $programRun->cohort_title;

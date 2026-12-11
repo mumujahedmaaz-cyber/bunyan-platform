@@ -20,8 +20,8 @@ class AdminAuthController extends Controller
     public function showLoginForm(): View|RedirectResponse
     {
         if (Auth::check() && Auth::user()?->is_active && Auth::user()?->deactivated_at === null) {
-            return Auth::user()->isAdmin()
-                ? redirect()->route('admin.dashboard')
+            return Auth::user()->isStaff()
+                ? redirect()->route(Auth::user()->can('manage-overview') ? 'admin.dashboard' : 'admin.mentor.index')
                 : redirect()->route('student.dashboard');
         }
 
@@ -58,7 +58,7 @@ class AdminAuthController extends Controller
             ]);
         }
 
-        if (! $user->is_active || $user->deactivated_at !== null || ! $user->isAdmin()) {
+        if (! $user->is_active || $user->deactivated_at !== null || ! $user->isStaff()) {
             RateLimiter::hit($throttleKey, 60);
 
             throw ValidationException::withMessages([
@@ -70,7 +70,7 @@ class AdminAuthController extends Controller
         RateLimiter::clear($throttleKey);
         $request->session()->regenerate();
 
-        return redirect()->intended(route('admin.dashboard'));
+        return redirect()->intended(route($user->can('manage-overview') ? 'admin.dashboard' : 'admin.mentor.index'));
     }
 
     public function logout(Request $request): RedirectResponse

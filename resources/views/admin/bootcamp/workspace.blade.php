@@ -38,34 +38,34 @@
         <div style="text-align: center; color: var(--muted-stone); padding: 1.5rem;">لا توجد تسليمات بانتظار المراجعة.</div>
     @else
         <div class="table-responsive">
-            <table class="admin-table" style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
-                <thead>
-                    <tr style="border-bottom: 2px solid var(--card-border); color: var(--muted-stone); text-align: right;">
-                        <th style="padding: 0.5rem;">الطالب</th>
-                        <th style="padding: 0.5rem;">المهمة</th>
-                        <th style="padding: 0.5rem; text-align: center;">الإصدار</th>
-                        <th style="padding: 0.5rem;">رابط المستودع</th>
-                        <th style="padding: 0.5rem;">توضيح الطالب</th>
-                        <th style="padding: 0.5rem;">إجراء المراجعة</th>
+            <table class="admin-table mobile-record-table" role="table" aria-label="تسليمات الطلاب" style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
+                <thead role="rowgroup">
+                    <tr role="row" style="border-bottom: 2px solid var(--card-border); color: var(--muted-stone); text-align: right;">
+                        <th role="columnheader" scope="col" style="padding: 0.5rem;">الطالب</th>
+                        <th role="columnheader" scope="col" style="padding: 0.5rem;">المهمة</th>
+                        <th role="columnheader" scope="col" style="padding: 0.5rem; text-align: center;">الإصدار</th>
+                        <th role="columnheader" scope="col" style="padding: 0.5rem;">رابط المستودع</th>
+                        <th role="columnheader" scope="col" style="padding: 0.5rem;">توضيح الطالب</th>
+                        <th role="columnheader" scope="col" style="padding: 0.5rem;">إجراء المراجعة</th>
                     </tr>
                 </thead>
-                <tbody>
+                <tbody role="rowgroup">
                     @foreach ($pendingSubmissions as $sub)
-                        <tr style="border-bottom: 1px solid var(--card-border);">
-                            <td style="padding: 0.5rem; font-weight: 700;">{{ $sub->enrollment?->application?->student?->full_name }}</td>
-                            <td style="padding: 0.5rem;">
+                        <tr role="row" style="border-bottom: 1px solid var(--card-border);">
+                            <td role="cell" style="padding: 0.5rem; font-weight: 700;"><span class="mobile-cell-label" aria-hidden="true">الطالب</span>{{ $sub->enrollment?->application?->student?->full_name }}</td>
+                            <td role="cell" style="padding: 0.5rem;"><span class="mobile-cell-label" aria-hidden="true">المهمة</span>
                                 <strong>{{ $sub->task?->title }}</strong>
                                 @if ($sub->task?->is_mandatory_stage_project)
                                     <span class="badge" style="background: var(--danger-bg); color: var(--danger);">مشروع تصفية</span>
                                 @endif
                             </td>
-                            <td style="padding: 0.5rem; text-align: center;">v{{ $sub->version_number }}</td>
-                            <td style="padding: 0.5rem;"><a href="{{ $sub->github_repo_url }}" target="_blank" style="color: var(--sand);">GitHub &nearr;</a></td>
-                            <td style="padding: 0.5rem; max-width: 250px;">{{ Str::limit($sub->explanation_text ?? 'تسجيل صوتي', 60) }}</td>
-                            <td style="padding: 0.5rem;">
-                                <form action="{{ route('admin.bootcamp.submissions.review', $sub) }}" method="POST" style="display: flex; gap: 0.25rem; align-items: center;">
+                            <td role="cell" style="padding: 0.5rem; text-align: center;"><span class="mobile-cell-label" aria-hidden="true">الإصدار</span>v{{ $sub->version_number }}</td>
+                            <td role="cell" style="padding: 0.5rem;"><span class="mobile-cell-label" aria-hidden="true">رابط المستودع</span><a href="{{ $sub->github_repo_url }}" target="_blank" style="color: var(--sand);">GitHub &nearr;</a></td>
+                            <td role="cell" style="padding: 0.5rem; max-width: 250px;"><span class="mobile-cell-label" aria-hidden="true">توضيح الطالب</span>{{ Str::limit($sub->explanation_text ?? 'تسجيل صوتي', 60) }}</td>
+                            <td role="cell" style="padding: 0.5rem;"><span class="mobile-cell-label" aria-hidden="true">إجراء المراجعة</span>
+                                <form action="{{ route('admin.bootcamp.submissions.review', $sub) }}" method="POST" style="display: flex; flex-wrap: wrap; gap: 0.25rem; align-items: center;">
                                     @csrf
-                                    <input type="text" name="feedback_text" placeholder="ملاحظات المراجعة..." style="font-size: 0.75rem; padding: 0.25rem; width: 140px;">
+                                    <input type="text" name="feedback_text" aria-label="ملاحظات المراجعة" placeholder="ملاحظات المراجعة..." style="font-size: 0.75rem; padding: 0.25rem; width: 140px;">
                                     <button type="submit" name="decision_status" value="approved" class="btn-secondary" style="font-size: 0.75rem; padding: 0.25rem 0.5rem; background: var(--success); color: var(--sand);">اعتماد</button>
                                     <button type="submit" name="decision_status" value="approved_distinction" class="btn-secondary" style="font-size: 0.75rem; padding: 0.25rem 0.5rem; background: var(--sand); color: var(--sand);">امتياز</button>
                                     <button type="submit" name="decision_status" value="changes_requested" class="btn-secondary" style="font-size: 0.75rem; padding: 0.25rem 0.5rem; background: var(--danger); color: var(--sand);">طلب تعديل</button>

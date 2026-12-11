@@ -9,6 +9,8 @@ use App\Models\Certificate;
 use App\Models\KnowledgeBaseItem;
 use App\Models\Student;
 use App\Models\User;
+use App\Models\ProgramRun;
+use Illuminate\Validation\Rule;
 use App\Services\Security\AuditLoggerService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -28,7 +30,7 @@ class AdminUserController extends Controller
         $role = $request->query('role');
         $search = trim((string) $request->query('search', ''));
 
-        $query = User::with('student');
+        $query = User::with(['student', 'mentoredRuns']);
 
         if ($role === 'admin') {
             $query->whereIn('role', ['admin', 'super_admin']);
@@ -51,6 +53,7 @@ class AdminUserController extends Controller
             'users' => $users,
             'currentRole' => $role,
             'search' => $search,
+            'bootcamps' => ProgramRun::where('program_type', 'bootcamp')->orderBy('cohort_title')->get(['id', 'cohort_title']),
         ]);
     }
 
@@ -58,6 +61,7 @@ class AdminUserController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:150'],
+            'role' => ['sometimes', 'in:admin,coordinator,mentor'],
             'email' => ['required', 'email', 'max:255'],
             'password' => ['required', 'string', 'min:8', 'max:128'],
         ]);
@@ -71,11 +75,13 @@ class AdminUserController extends Controller
         }
 
         $user = DB::transaction(function () use ($validated, $emailNormalized): User {
+            $role = $validated['role'] ?? 'admin';
             $created = User::create([
                 'name' => trim($validated['name']),
                 'email' => $emailNormalized,
                 'password' => Hash::make($validated['password']),
-                'role' => 'admin',
+                'role' => $role === 'admin' ? 'admin' : 'staff',
+                'staff_responsibilities' => $role === 'admin' ? null : [$role],
                 'is_active' => true,
             ]);
 
@@ -92,7 +98,36 @@ class AdminUserController extends Controller
             return $created;
         });
 
-        return back()->with('success_message', "تمت إضافة المدير «{$user->name}» بنجاح.");
+        return back()->with('success_message', "تمت إضافة الحساب «{$user->name}» بنجاح.");
+    }
+
+    public function updateResponsibilities(Request $request, User $user): RedirectResponse
+    {
+        abort_unless($user->role === 'staff', 404);
+        $validated = $request->validate([
+            'responsibilities' => ['required', 'array', 'min:1'],
+            'responsibilities.*' => ['distinct', 'in:coordinator,mentor'],
+            'runs' => ['sometimes', 'array'],
+            'runs.*' => ['integer', 'distinct', Rule::exists('program_runs', 'id')->where('program_type', 'bootcamp')],
+        ]);
+
+        DB::transaction(function () use ($user, $validated): void {
+            $user = User::lockForUpdate()->findOrFail($user->id);
+            $responsibilities = $validated['responsibilities'];
+            $runs = in_array('mentor', $responsibilities, true) ? ($validated['runs'] ?? []) : [];
+            $user->update(['staff_responsibilities' => $responsibilities]);
+            $user->mentoredRuns()->sync($runs);
+            $this->auditLogger->log(
+                actorType: 'user',
+                actorId: (int) Auth::id(),
+                action: 'user.staff_responsibilities_updated',
+                targetType: 'user',
+                targetId: $user->id,
+                newValues: ['responsibilities' => $responsibilities, 'program_runs' => $runs],
+            );
+        });
+
+        return back()->with('success_message', 'تم حفظ مسؤوليات الحساب والمعسكرات المسندة.');
     }
 
     public function toggleActive(User $user): RedirectResponse

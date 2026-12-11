@@ -18,6 +18,8 @@ class ProgramRun extends Model
         'program_type',
         'run_code',
         'cohort_title',
+        'participant_requirements',
+        'time_commitment',
         'status',
         'instructor_or_lead_name',
         'registration_starts_at',

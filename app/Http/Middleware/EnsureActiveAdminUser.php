@@ -38,7 +38,7 @@ class EnsureActiveAdminUser
             abort(403, 'تم تعطيل حسابك. لا يمكنك الوصول إلى هذه الصفحة.');
         }
 
-        if (! $user->isAdmin()) {
+        if (! $user->isStaff()) {
             if ($request->expectsJson()) {
                 return response()->json(['error' => 'Forbidden'], 403);
             }

@@ -8,7 +8,8 @@ use App\Exceptions\ApplicationAlreadyFinalizedException;
 use App\Exceptions\InvalidAccessTokenException;
 use App\Http\Controllers\Controller;
 use App\Services\Admissions\SafeApplicationService;
-use Illuminate\Contracts\View\View;
+use App\Services\Security\AccessTokenService;
+use Illuminate\Http\Response;
 
 class ApplicationVerificationController extends Controller
 {
@@ -16,25 +17,30 @@ class ApplicationVerificationController extends Controller
         private SafeApplicationService $applicationService,
     ) {}
 
-    public function verify(string $token): View
+    public function verify(string $token, AccessTokenService $tokens): Response
     {
         try {
             $application = $this->applicationService->verifyDraftAndCommit($token);
 
-            return view('public.application-verified', [
+            $access = $tokens->issueToken(
+                purpose: 'application_status',
+                expiresAt: now()->addDays(7),
+                applicationId: $application->id,
+            );
+
+            $data = [
                 'status' => 'verified_success',
                 'application' => $application,
-            ]);
-        } catch (ApplicationAlreadyFinalizedException $e) {
-            return view('public.application-verified', [
-                'status' => 'already_finalized',
-                'application' => null,
-            ]);
-        } catch (InvalidAccessTokenException $e) {
-            return view('public.application-verified', [
-                'status' => 'invalid_or_expired_token',
-                'application' => null,
-            ]);
+                'statusToken' => $access['plain_token'],
+            ];
+        } catch (ApplicationAlreadyFinalizedException) {
+            $data = ['status' => 'already_finalized', 'application' => null];
+        } catch (InvalidAccessTokenException) {
+            $data = ['status' => 'invalid_or_expired_token', 'application' => null];
         }
+
+        return response()->view('public.application-verified', $data)
+            ->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer')
+            ->header('X-Robots-Tag', 'noindex, nofollow');
     }
 }

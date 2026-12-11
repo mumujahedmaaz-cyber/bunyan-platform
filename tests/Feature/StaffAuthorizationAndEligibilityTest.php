@@ -224,6 +224,31 @@ class StaffAuthorizationAndEligibilityTest extends TestCase
         $this->actingAs($this->admin)->get('/admin')->assertForbidden();
     }
 
+    public function test_mentor_scope_and_coordinator_permissions(): void
+    {
+        $mentor = User::create([
+            'name' => 'Mentor', 'email' => 'mentor@example.test', 'password' => 'Password1!',
+            'role' => 'staff', 'staff_responsibilities' => ['mentor'], 'is_active' => true,
+        ]);
+        $coordinator = User::create([
+            'name' => 'Coordinator', 'email' => 'coordinator@example.test', 'password' => 'Password1!',
+            'role' => 'staff', 'staff_responsibilities' => ['coordinator'], 'is_active' => true,
+        ]);
+
+        $this->actingAs($mentor)->get(route('admin.mentor.show', $this->bootcampRun))->assertForbidden();
+
+        $this->actingAs($this->admin)->patch(route('admin.users.responsibilities', $mentor), [
+            'responsibilities' => ['mentor'], 'runs' => [$this->bootcampRun->id],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->actingAs($mentor)->get(route('admin.mentor.show', $this->bootcampRun))
+            ->assertOk()->assertSee('تقدّم الطلاب');
+        $this->get(route('admin.runs.applications.index', $this->bootcampRun))->assertForbidden();
+
+        $this->actingAs($coordinator)->get(route('admin.runs.applications.index', $this->bootcampRun))->assertOk();
+        $this->get(route('admin.users.index'))->assertForbidden();
+    }
+
     public function test_ordinary_pass_rejected_when_ineligible_for_mandatory_tasks_or_sessions(): void
     {
         StageTask::create([

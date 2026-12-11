@@ -72,11 +72,13 @@ class ProgramRunController extends Controller
             'linkedin_url' => 'nullable|url:http,https|max:255',
             'traffic_source' => 'nullable|string|max:100',
             'privacy_consent' => 'required|accepted',
+            'adult_confirmation' => 'required|accepted',
             'answers' => 'sometimes|array',
         ]);
 
         $applicantData = [
             'full_name' => $validated['full_name'],
+            'adult_confirmation' => true,
             'email' => $validated['email'],
             'phone' => $validated['phone'] ?? null,
             'telegram_username' => $validated['telegram_username'] ?? null,
@@ -102,7 +104,7 @@ class ProgramRunController extends Controller
 
         return back()->with(
             'success_message',
-            'تم استلام مسودة طلبك بنجاح. يرجى فتح بريدك الإلكتروني والضغط على رابط التأكيد لتثبيت طلبك النهائي.'
+            'طلبك بانتظار تأكيد البريد. افتح رسالة بنيان واضغط على رابط التأكيد لتثبيت طلبك.'
         );
     }
 }

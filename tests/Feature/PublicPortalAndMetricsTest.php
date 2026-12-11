@@ -331,6 +331,7 @@ class PublicPortalAndMetricsTest extends TestCase
             'telegram_username' => '@fahad_dev',
             'traffic_source' => 'twitter',
             'privacy_consent' => '1',
+            'adult_confirmation' => '1',
             'answers' => [
                 'q_experience' => '3 years',
                 'q_motivation' => 'Want to build agentic workflows',
@@ -388,10 +389,88 @@ class PublicPortalAndMetricsTest extends TestCase
         $this->assertEquals('under_review', $app->status);
         $this->assertEquals('Fahad Developer', $app->applicant_snapshot_json['full_name']);
 
+        $privateStatus = route('public.applications.status.token', $verifyResponse->viewData('statusToken'));
+        $this->get($privateStatus)->assertOk()->assertHeader('Referrer-Policy', 'no-referrer')
+            ->assertSee('قيد المراجعة')->assertDontSee('fahad@example.com');
+        $app->update(['status' => 'accepted']);
+        $this->get($privateStatus)->assertOk()->assertSee('مقبول');
+        $this->travel(8)->days();
+        $this->get($privateStatus)->assertOk()->assertSee('انتهت مدته')->assertDontSee('مقبول');
+        $this->travelBack();
+
+
         // 5. Re-visiting with consumed token shows already finalized / invalid token view
         $verifyAgainResponse = $this->get(route('public.applications.verify', ['token' => $plainToken]));
         $verifyAgainResponse->assertStatus(200);
         $verifyAgainResponse->assertSee('رابط التحقق غير صالح أو انتهت صلاحيته');
+    }
+
+    public function test_enabled_email_worker_owns_initial_verification_and_decision_delivery(): void
+    {
+        config([
+            'app.url' => 'http://localhost',
+            'services.resend.verification_consumer_enabled' => true,
+        ]);
+        $applications = app(\App\Services\Admissions\SafeApplicationService::class);
+        $draft = $applications->submitDraft(
+            $this->workshopRun,
+            ['full_name' => 'Queue Test', 'email' => 'queue@example.test'],
+            ['q_experience' => 'Beginner', 'q_motivation' => 'Practice building a project'],
+        );
+        $verification = NotificationDelivery::where('draft_id', $draft['draft']->id)->sole();
+        $this->assertSame('queued', $verification->status);
+        $this->assertSame(0, $verification->attempts_count);
+        $this->artisan('bunyan:consume-verification-emails')->assertSuccessful();
+        $this->assertSame('accepted_by_provider', $verification->fresh()->status);
+
+        $application = $applications->verifyDraftAndCommit($draft['plain_verification_token']);
+        $screening = app(\App\Services\Admissions\ApplicationScreeningService::class);
+        $screening->recordDecision($application, 'accepted', $this->admin->id);
+        $screening->dispatchPendingDecisionNotifications(
+            $this->workshopRun->id,
+            $this->admin->id,
+            applicationIds: [$application->id],
+        );
+        $decision = NotificationDelivery::where('application_id', $application->id)
+            ->where('message_type', 'decision_accepted')->sole();
+        $this->assertSame('queued', $decision->status);
+        $this->assertSame(0, $decision->attempts_count);
+        $this->artisan('bunyan:consume-decision-emails')->assertSuccessful();
+        $this->assertSame('accepted_by_provider', $decision->fresh()->status);
+    }
+
+    public function test_expired_confirmation_can_be_resent_without_recreating_the_application_draft(): void
+    {
+        $route = route('public.runs.apply', [$this->workshopProgram->slug, $this->workshopRun->run_code]);
+        $input = ['full_name' => 'Test Applicant', 'email' => 'journey@example.test', 'privacy_consent' => '1',
+            'answers' => ['q_experience' => 'New learner', 'q_motivation' => 'Practice building a project']];
+        $this->post($route, $input)->assertSessionHasErrors('adult_confirmation');
+        $this->post($route, $input + ['adult_confirmation' => '1'])->assertSessionHasNoErrors();
+
+        $draft = ApplicationDraft::where('submitted_email_normalized', $input['email'])->sole();
+        $this->travel(25)->hours();
+        $this->post(route('public.applications.status.resend'), ['email' => $input['email']])
+            ->assertRedirect(route('public.applications.status'));
+
+        $this->assertSame(2, $draft->fresh()->verification_send_count);
+        $this->assertSame(1, ApplicationDraft::where('submitted_email_normalized', $input['email'])->count());
+        $event = AutomationOutbox::where('event_type', 'send_verification_email')->latest('id')->firstOrFail();
+        $this->get($event->payload_json['verification_url'])->assertOk()
+            ->assertSee('افتح رابط متابعة طلبك');
+        $this->travelBack();
+    }
+
+    public function test_public_support_and_volunteering_have_separate_forms_with_one_contact_method(): void
+    {
+        $this->get(route('public.volunteer'))->assertOk()->assertSee('إرسال طلب التطوع')->assertDontSee('phone_or_telegram');
+        $this->get(route('public.support'))->assertOk()->assertSee('إرسال عرض الدعم')->assertDontSee('phone_or_telegram');
+        $this->from(route('public.support'))->post(route('public.inquiries.store'), [
+            'inquiry_type' => 'sponsor',
+            'full_name' => 'Example Supporter',
+            'email' => 'supporter@example.test',
+            'message_or_proposal' => 'Training resources',
+        ])->assertRedirect(route('public.support'))->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('inquiries', ['email' => 'supporter@example.test', 'status' => 'new']);
     }
 
     /**

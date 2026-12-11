@@ -140,6 +140,8 @@ class AdminProgramRunController extends Controller
             'program_id' => 'required|exists:programs,id',
             'run_code' => 'required|string|max:50|unique:program_runs,run_code',
             'cohort_title' => 'required|string|max:200',
+            'participant_requirements' => 'nullable|string|max:1500',
+            'time_commitment' => 'nullable|string|max:500',
             'status' => 'required|string|in:draft,registration_open,registration_closed,ongoing,completed,cancelled',
             'instructor_or_lead_name' => 'nullable|string|max:150',
             'registration_starts_at' => 'nullable|date',
@@ -160,6 +162,8 @@ class AdminProgramRunController extends Controller
                 'program_type' => $program->type,
                 'run_code' => $validated['run_code'],
                 'cohort_title' => $validated['cohort_title'],
+                'participant_requirements' => $validated['participant_requirements'] ?? null,
+                'time_commitment' => $validated['time_commitment'] ?? null,
                 'status' => $validated['status'],
                 'instructor_or_lead_name' => $validated['instructor_or_lead_name'] ?? null,
                 'registration_starts_at' => $validated['registration_starts_at'] ?? null,
@@ -195,6 +199,8 @@ class AdminProgramRunController extends Controller
         $request->mergeIfMissing($run->only(['registration_starts_at', 'registration_ends_at', 'starts_at', 'ends_at']));
         $validated = $request->validate([
             'cohort_title' => 'required|string|max:200',
+            'participant_requirements' => 'nullable|string|max:1500',
+            'time_commitment' => 'nullable|string|max:500',
             'instructor_or_lead_name' => 'nullable|string|max:150',
             'registration_starts_at' => 'nullable|date',
             'registration_ends_at' => 'nullable|date|after_or_equal:registration_starts_at',

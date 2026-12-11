@@ -24,3 +24,11 @@ coverage
 
 .idea
 .vscode
+
+*.zip
+*.tar
+*.tar.gz
+*.sql
+*.sql.gz
+*.sqlite
+database/*.sqlite*

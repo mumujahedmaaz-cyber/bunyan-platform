@@ -24,7 +24,11 @@ document.addEventListener('DOMContentLoaded', () => {
     document.addEventListener('keydown', event => {
         const drawer = document.querySelector('#admin-navigation[data-open="true"]');
         if (event.key === 'Escape') {
-            document.querySelectorAll('[data-open="true"][id]').forEach(menu => setMenu(menu.id, false));
+            document.querySelectorAll('[data-open="true"][id]').forEach(menu => {
+                const focusWasInside = menu.contains(document.activeElement);
+                setMenu(menu.id, false);
+                if (focusWasInside) menuTriggers.get(menu.id)?.focus();
+            });
         }
         if (event.key === 'Tab' && drawer && matchMedia('(max-width:1000px)').matches) {
             const controls = [...drawer.querySelectorAll('a,button,input,select')].filter(el => !el.disabled && el.getClientRects().length);

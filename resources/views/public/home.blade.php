@@ -462,83 +462,10 @@
     </div>
 </section>
 
-<!-- Community Inquiries / Join Us -->
-<section id="inquiries" class="inquiry-layout"><div class="inquiry-intro"><span class="section-index">معًا نبني الأثر</span><h2>خبرتك تصنع<br>بداية لغيرك.</h2><p>مساحة للمرشدين والمتطوعين والشركاء. أخبرنا بما يمكنك تقديمه، وسيتواصل فريق بنيان معك لمناقشة فرص التعاون.</p></div>
-    <div class="inquiry-box">
-        <h2 style="font-size: 1.8rem; font-weight: 800; text-align: center; margin-bottom: 0.5rem; color: var(--text-earth-dark);">
-            انضم إلى مجتمع بنيان
-        </h2>
-        <p style="text-align: center; color: var(--muted-stone); margin-bottom: 2rem;">
-            سواء كنت ترغب بالتطوع، الإرشاد التقني، أو رعاية إحدى المبادرات التدريبية، يسعدنا تواصلك.
-        </p>
-
-        @if(session('inquiry_success'))
-            <div class="alert alert-success" style="margin-bottom: 1.5rem;">
-                {{ session('inquiry_success') }}
-            </div>
-        @endif
-
-        <form action="{{ route('public.inquiries.store') }}" method="POST">
-            @csrf
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem;">
-                <div class="form-group">
-                    <label for="inquiry_type">نوع المشاركة *</label>
-                    <select name="inquiry_type" id="inquiry_type" class="form-control" required>
-                        <option value="volunteer" @selected(old('inquiry_type', 'volunteer') === 'volunteer')>متطوع في التنظيم / التنسيق</option>
-                        <option value="mentor" @selected(old('inquiry_type', 'volunteer') === 'mentor')>مرشد تقني أو مدرب</option>
-                        <option value="sponsor" @selected(old('inquiry_type', 'volunteer') === 'sponsor')>شريك راعٍ أو ممول للبرامج</option>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label for="full_name">الاسم الثلاثي *</label>
-                    <input type="text" name="full_name" id="full_name" class="form-control" required maxlength="150" value="{{ old('full_name') }}">
-                </div>
-            </div>
-
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem;">
-                <div class="form-group">
-                    <label for="email">البريد الإلكتروني *</label>
-                    <input type="email" name="email" id="email" class="form-control" required maxlength="255" value="{{ old('email') }}">
-                </div>
-                <div class="form-group">
-                    <label for="phone_or_telegram">رقم الهاتف أو معرّف تيليغرام *</label>
-                    <input type="text" name="phone_or_telegram" id="phone_or_telegram" class="form-control" required maxlength="100" value="{{ old('phone_or_telegram') }}">
-                </div>
-            </div>
-
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem;">
-                <div class="form-group">
-                    <label for="organization_name">اسم المنظمة أو جهة العمل (اختياري)</label>
-                    <input type="text" name="organization_name" id="organization_name" class="form-control" maxlength="150" value="{{ old('organization_name') }}">
-                </div>
-                <div class="form-group">
-                    <label for="role_or_specialty">المسمى الوظيفي أو التخصص (اختياري)</label>
-                    <input type="text" name="role_or_specialty" id="role_or_specialty" class="form-control" maxlength="150" value="{{ old('role_or_specialty') }}">
-                </div>
-            </div>
-
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem;">
-                <div class="form-group">
-                    <label for="weekly_availability_hours">ساعات التفرغ الأسبوعية المتوقعة (اختياري)</label>
-                    <input type="number" name="weekly_availability_hours" id="weekly_availability_hours" class="form-control" min="1" max="60" value="{{ old('weekly_availability_hours') }}">
-                </div>
-                <div class="form-group">
-                    <label for="portfolio_or_linkedin_url">رابط لينكد إن أو معرض الأعمال (اختياري)</label>
-                    <input type="url" name="portfolio_or_linkedin_url" id="portfolio_or_linkedin_url" class="form-control" maxlength="500" value="{{ old('portfolio_or_linkedin_url') }}">
-                </div>
-            </div>
-
-            <div class="form-group">
-                <label for="message_or_proposal">الرسالة أو مقترح التعاون *</label>
-                <textarea name="message_or_proposal" id="message_or_proposal" rows="4" class="form-control" required maxlength="2000">{{ old('message_or_proposal') }}</textarea>
-            </div>
-
-            <div style="text-align: center; margin-top: 1.5rem;">
-                <button type="submit" class="btn-cta" style="font-size: 1.1rem; padding: 0.75rem 2.5rem;">
-                    إرسال طلب الانضمام
-                </button>
-            </div>
-        </form>
-    </div>
+<section id="inquiries" class="journey-panel">
+    <h2>شارك معنا</h2>
+    <p>ساهم بوقتك وخبرتك في تنظيم الأنشطة والإرشاد، أو اعرض شراكة تدعم برامج الفريق.</p>
+    <a class="btn-cta" href="{{ route('public.volunteer') }}">تطوّع معنا</a>
+    <a class="btn-cta" href="{{ route('public.support') }}">ادعم بنيان</a>
 </section>
 @endsection

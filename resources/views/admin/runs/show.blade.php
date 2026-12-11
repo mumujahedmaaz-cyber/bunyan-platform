@@ -50,6 +50,8 @@
         @method('PATCH')
         <p class="md:col-span-2">التوقيت المستخدم: <bdi>{{ config('app.timezone') }}</bdi>. حالة فتح التسجيل تُدار من أداة تغيير الحالة الحالية.</p>
         <div><label for="edit-cohort-title">اسم الدفعة</label><input id="edit-cohort-title" name="cohort_title" value="{{ old('cohort_title', $run->cohort_title) }}" required maxlength="200" class="form-control"></div>
+        <div><label for="show-participant_requirements">لمن البرنامج وما متطلبات المشاركة؟</label><textarea id="show-participant_requirements" name="participant_requirements" maxlength="1500" class="form-control">{{ old('participant_requirements', $run->participant_requirements) }}</textarea></div>
+        <div><label for="show-time_commitment">الوقت المطلوب من المشارك</label><textarea id="show-time_commitment" name="time_commitment" maxlength="500" class="form-control">{{ old('time_commitment', $run->time_commitment) }}</textarea></div>
         <div><label for="edit-lead">المدرب أو المسؤول</label><input id="edit-lead" name="instructor_or_lead_name" value="{{ old('instructor_or_lead_name', $run->instructor_or_lead_name) }}" maxlength="150" class="form-control"></div>
         @foreach(['registration_starts_at' => 'فتح التسجيل', 'registration_ends_at' => 'إغلاق التسجيل', 'starts_at' => 'بداية الدفعة', 'ends_at' => 'نهاية الدفعة'] as $field => $label)
             <div><label for="edit-{{ $field }}">{{ $label }}</label><input id="edit-{{ $field }}" type="datetime-local" name="{{ $field }}" value="{{ old($field, $run->$field?->format('Y-m-d\TH:i')) }}" class="form-control" dir="ltr"></div>

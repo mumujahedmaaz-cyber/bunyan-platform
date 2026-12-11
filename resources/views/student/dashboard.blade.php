@@ -85,6 +85,28 @@
                 </div>
             </div>
 
+            @if($canSubmitWork)
+                @php
+                    $latestByTask = $enrollment->submissions->unique('task_id')->keyBy('task_id');
+                    $nextTask = $tasks->filter(fn ($task) => in_array(
+                        $latestByTask->get($task->id)?->status, [null, 'changes_requested'], true
+                    ))->sortBy(fn ($task) => $task->deadline_at?->getTimestamp() ?? PHP_INT_MAX)->first();
+                    $lastSubmission = $enrollment->submissions->first();
+                @endphp
+                <section aria-label="الخطوة التالية">
+                    <h4>المطلوب الآن</h4>
+                    @if($nextTask)
+                        <p>{{ $nextTask->title }} @if($nextTask->deadline_at) — قبل {{ $nextTask->deadline_at->format('Y-m-d') }} @endif</p>
+                    @else
+                        <p>ما في تسليم مطلوب حالياً في هذه المرحلة.</p>
+                    @endif
+                    @if($lastSubmission)
+                        <p>آخر تسليم: {{ $submissionStatusLabels[$lastSubmission->status] ?? 'تم الاستلام' }}</p>
+                    @endif
+                    <a href="#daily-log-{{ $enrollment->id }}">اطلب مساعدة من المرشد</a>
+                </section>
+            @endif
+
             {{-- Stage Progress Bar --}}
             @php
                 $allStages = $enrollment->programRun?->stages ?? collect();
@@ -129,12 +151,7 @@
                         <strong style="display:block;margin-bottom:4px;">شريك المعسكر (Buddy)</strong>
                         <div style="font-size:1rem;font-weight:700;">{{ $buddy['name'] }}</div>
                         <div style="font-size:0.86rem;color:var(--muted-stone);display:flex;gap:12px;flex-wrap:wrap;margin-top:2px;">
-                            @if($buddy['email'])
-                                <span dir="ltr">{{ $buddy['email'] }}</span>
-                            @endif
-                            @if($buddy['telegram_username'])
-                                <span dir="ltr">{{ '@' . ltrim($buddy['telegram_username'], '@') }}</span>
-                            @endif
+
                         </div>
                     </div>
                     <span style="background:var(--card-bg);padding:8px 14px;border-radius:10px;border:1px solid var(--card-border);font-size:0.9rem;">
@@ -224,14 +241,14 @@
                             <form method="POST" action="{{ route('student.tasks.submit', [$enrollment, $task]) }}" style="display:grid;gap:10px;">
                                 @csrf
                                 <div style="display:grid;grid-template-columns:2fr 1fr;gap:10px;">
-                                    <input type="url" name="github_repo_url" placeholder="رابط مستودع GitHub (https://github.com/...)" required
+                                    <input type="url" name="github_repo_url" aria-label="رابط مستودع GitHub" placeholder="رابط مستودع GitHub (https://github.com/...)" required
                                            value="{{ old('github_repo_url', $latestSub?->github_repo_url) }}"
                                            style="padding:9px;border-radius:8px;border:1px solid var(--card-border);background:var(--bg-sand);color:var(--text-earth);">
-                                    <input type="text" name="commit_sha" placeholder="Commit SHA (اختياري)" maxlength="64"
+                                    <input type="text" name="commit_sha" aria-label="معرّف التعديل (اختياري)" placeholder="Commit SHA (اختياري)" maxlength="64"
                                            value="{{ old('commit_sha', $latestSub?->commit_sha) }}"
                                            style="padding:9px;border-radius:8px;border:1px solid var(--card-border);background:var(--bg-sand);color:var(--text-earth);">
                                 </div>
-                                <input type="text" name="explanation_text" placeholder="اشرح الحل والتغييرات التي نفذتها (5 أحرف على الأقل)..." required minlength="5" maxlength="2000"
+                                <input type="text" name="explanation_text" aria-label="شرح الحل والتغييرات" placeholder="اشرح الحل والتغييرات التي نفذتها (5 أحرف على الأقل)..." required minlength="5" maxlength="2000"
                                        value="{{ old('explanation_text', $latestSub?->explanation_text) }}"
                                        style="padding:9px;border-radius:8px;border:1px solid var(--card-border);background:var(--bg-sand);color:var(--text-earth);">
                                 <div>
@@ -255,15 +272,15 @@
 
             {{-- Quick Daily Log Form --}}
             @if($canSubmitWork)
-                <form method="POST" action="{{ route('student.daily-log.store', $enrollment) }}"
+                <form id="daily-log-{{ $enrollment->id }}" method="POST" action="{{ route('student.daily-log.store', $enrollment) }}"
                       style="background:var(--bg-sand);padding:16px;border-radius:12px;border:1px solid var(--card-border);display:grid;gap:12px;">
                     @csrf
                     <strong>تسجيل إنجاز اليوم (تحديث سلسلة الالتزام)</strong>
                     <div style="display:grid;grid-template-columns:160px 1fr;gap:12px;">
-                        <input type="number" step="0.25" min="0.25" max="24" name="hours_studied" placeholder="ساعات الدراسة" required
+                        <input type="number" step="0.25" min="0.25" max="24" name="hours_studied" aria-label="ساعات الدراسة" placeholder="ساعات الدراسة" required
                                value="{{ old('hours_studied') }}"
                                style="padding:10px;border-radius:8px;border:1px solid var(--card-border);background:var(--card-bg);color:var(--text-earth);">
-                        <input type="text" name="accomplishment_summary" placeholder="ماذا أنجزت اليوم؟ (5 أحرف على الأقل)" required minlength="5" maxlength="2000"
+                        <input type="text" name="accomplishment_summary" aria-label="الإنجاز اليومي" placeholder="ماذا أنجزت اليوم؟ (5 أحرف على الأقل)" required minlength="5" maxlength="2000"
                                value="{{ old('accomplishment_summary') }}"
                                style="padding:10px;border-radius:8px;border:1px solid var(--card-border);background:var(--card-bg);color:var(--text-earth);">
                     </div>
@@ -272,7 +289,7 @@
                             <input type="checkbox" name="has_blocker" value="1" {{ old('has_blocker') ? 'checked' : '' }}>
                             أواجه عائقاً اليوم (تبليغ المشرف)
                         </label>
-                        <input type="text" name="blocker_details" placeholder="تفاصيل العائق إن وجد..." maxlength="1000"
+                        <input type="text" name="blocker_details" aria-label="تفاصيل العائق لطلب مساعدة" placeholder="تفاصيل العائق إن وجد..." maxlength="1000"
                                value="{{ old('blocker_details') }}"
                                style="padding:9px;border-radius:8px;border:1px solid var(--card-border);background:var(--card-bg);color:var(--text-earth);">
                     </div>

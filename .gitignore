@@ -29,3 +29,15 @@ _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# Local data exports and backups
+/.env.*
+!/.env.example
+!/.env.testing
+/*.zip
+/*.tar
+/*.tar.gz
+/*.sql
+/*.sql.gz
+/*.sqlite
+/database/*.sqlite*

@@ -16,7 +16,7 @@
             @if(isset($application))
                 <div style="background: var(--bg-sand-light); border: 1px solid var(--card-border); border-radius: 10px; padding: 1rem; margin-bottom: 2rem; font-size: 0.95rem;">
                     <div>رقم الطلب المرجعي: <strong>#{{ $application->id }}</strong></div>
-                    <div>حالة الطلب الحالية: <span style="color: var(--warning); font-weight: 700;">قيد المراجعة</span></div>
+                    <a href="{{ route('public.applications.status.token', $statusToken) }}">افتح رابط متابعة طلبك</a>
                 </div>
             @endif
             <a href="{{ route('public.home') }}" class="btn-cta">
@@ -41,7 +41,7 @@
                 رابط التحقق غير صالح أو انتهت صلاحيته
             </h1>
             <p style="font-size: 1.05rem; color: var(--text-earth); line-height: 1.7; margin-bottom: 2rem;">
-                يبدو أن الرابط المستخدم قد تم استهلاكه مسبقاً، أو انتهت مدة صلاحيته (24 ساعة). يمكنك تقديم طلب جديد إذا كان باب التسجيل لا يزال مفتوحاً.
+                يبدو أن الرابط المستخدم قد تم استهلاكه مسبقاً، أو انتهت مدة صلاحيته (24 ساعة). يمكنك طلب رابط جديد بالبريد الذي استخدمته عند التسجيل.
             </p>
             <a href="{{ route('public.home') }}" class="btn-cta">
                 تصفح البرامج المفتوحة
@@ -49,4 +49,5 @@
         @endif
     </div>
 </div>
+<p class="journey-panel"><a href="{{ route('public.applications.status') }}">اطلب رابط متابعة الطلب أو أعد إرسال رابط التأكيد</a></p>
 @endsection

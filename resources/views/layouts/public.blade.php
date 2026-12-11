@@ -11,7 +11,7 @@
     <!-- Google Font: Alexandria -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400..800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 
     <style>
         :root {
@@ -232,6 +232,11 @@
                 gap: 1.5rem;
             }
         }
+    .journey-panel { max-width: 700px; margin: 2rem auto; padding: clamp(1rem, 4vw, 2rem); background: var(--surface-2, #211714); border: 1px solid var(--border, #785548); border-radius: 1rem; }
+        .journey-panel > * + *, .journey-panel form > * + * { margin-top: .8rem; }
+        .journey-panel label { display: block; }
+        .journey-panel .btn-cta { margin-inline-end: .5rem; }
+        :focus-visible { outline: 3px solid #f4c28f; outline-offset: 3px; }
     </style>
     @stack('styles')
     @vite(['resources/css/app.css', 'resources/js/app.js'])
@@ -252,14 +257,16 @@
                     <li><a href="{{ route('public.certificates.index') }}" @if(request()->routeIs('public.certificates.*')) aria-current="page" @endif>التحقق من الشهادات</a></li>
                     <li><a href="{{ route('public.home') }}#programs">البرامج والمعسكرات</a></li>
                     <li><a href="{{ route('public.home') }}#archive">أرشيف الورش</a></li>
-                    <li><a href="{{ route('public.home') }}#inquiries">انضم كشريك أو مرشد</a></li>
+                    <li><a href="{{ route('public.about') }}">عن بنيان</a></li>
+                    <li><a href="{{ route('public.volunteer') }}">تطوّع</a></li>
+                    <li><a href="{{ route('public.support') }}">ادعم بنيان</a></li>
                 </ul>
             </nav>
 
             <div style="display:flex;align-items:center;gap:10px;">
                 @auth
-                    @if(auth()->user()->isAdmin())
-                        <a href="{{ route('admin.dashboard') }}" class="btn-cta">لوحة الإدارة</a>
+                    @if(auth()->user()->isStaff())
+                        <a href="{{ route('admin.login') }}" class="btn-cta">لوحة الإدارة</a>
                     @else
                         <a href="{{ route('student.dashboard') }}" class="btn-cta">لوحتي</a>
                     @endif
@@ -314,6 +321,8 @@
                     <ul style="list-style: none; display: flex; flex-direction: column; gap: 0.5rem; font-size: 0.9rem;">
                         <li><a href="{{ route('public.home') }}#programs">دليل المعسكرات</a></li>
                         <li><a href="{{ route('public.home') }}#archive">التسجيلات والورش</a></li>
+                        <li><a href="{{ route('public.applications.status') }}">متابعة طلب التسجيل</a></li>
+                        <li><a href="{{ route('public.privacy') }}">سياسة الخصوصية</a></li>
                         <li><a href="{{ route('public.home') }}#metrics">إحصائيات الأثر</a></li>
                     </ul>
                 </div>
@@ -409,6 +418,7 @@
 
             // Intercept all links targeting the current page (with or without hash)
             document.querySelectorAll('a').forEach(function (anchor) {
+                if (anchor.classList.contains('skip-link')) return;
                 anchor.addEventListener('click', function (e) {
                     const href = this.getAttribute('href');
                     if (!href) return;

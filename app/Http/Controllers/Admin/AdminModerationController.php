@@ -16,6 +16,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class AdminModerationController extends Controller
 {
@@ -161,16 +162,29 @@ class AdminModerationController extends Controller
     {
         $query = Inquiry::with('assignee');
 
-        if ($request->filled('type')) {
-            $query->where('inquiry_type', $request->query('type'));
-        }
+        $filters = $request->validate([
+            'type' => ['nullable', 'in:volunteer,mentor,sponsor'],
+            'status' => ['nullable', 'in:new,under_review,archived'],
+            'assignee' => ['nullable', 'integer', 'min:1'],
+        ]);
 
-        if ($request->filled('status')) {
-            $query->where('status', $request->query('status'));
+        if (! empty($filters['type'])) {
+            $query->where('inquiry_type', $filters['type']);
+        }
+        if (! empty($filters['status'])) {
+            $query->whereIn('status', match ($filters['status']) {
+                'new' => ['new'],
+                'under_review' => ['under_review', 'contacted'],
+                'archived' => ['archived', 'accepted_onboarded', 'declined'],
+            });
+        }
+        if (! empty($filters['assignee'])) {
+            $query->where('assigned_to', $filters['assignee']);
         }
 
         $inquiries = $query->orderByDesc('id')->paginate(20)->withQueryString();
-        $assignees = User::where('is_active', true)->orderBy('name')->get();
+        $assignees = User::where('is_active', true)->whereNull('deactivated_at')->orderBy('name')->get()
+            ->filter(fn (User $user) => $user->isAdmin() || $user->hasStaffResponsibility('coordinator'));
 
         return view('admin.moderation.inquiries', compact('inquiries', 'assignees'));
     }
@@ -179,7 +193,14 @@ class AdminModerationController extends Controller
     {
         $validated = $request->validate([
             'status' => 'required|string|in:new,under_review,contacted,accepted_onboarded,declined,archived',
-            'assigned_to' => 'nullable|exists:users,id',
+            'assigned_to' => ['nullable', 'integer', Rule::exists('users', 'id')->where('is_active', true)->whereNull('deactivated_at'),
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    $user = User::find($value);
+                    if (! $user || (! $user->isAdmin() && ! $user->hasStaffResponsibility('coordinator'))) {
+                        $fail('اختر مسؤول منصة أو منسّق برامج لمتابعة الطلب.');
+                    }
+                },
+            ],
             'internal_notes' => 'nullable|string',
         ]);
 
@@ -203,7 +224,7 @@ class AdminModerationController extends Controller
                 action: 'inquiry.deleted',
                 targetType: 'inquiry',
                 targetId: $inquiry->id,
-                oldValues: ['email' => $inquiry->email, 'inquiry_type' => $inquiry->inquiry_type],
+                oldValues: ['inquiry_type' => $inquiry->inquiry_type],
                 reason: 'Deleted inquiry from moderation panel',
             );
 

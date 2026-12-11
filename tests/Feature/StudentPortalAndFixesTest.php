@@ -485,6 +485,7 @@ class StudentPortalAndFixesTest extends TestCase
             'full_name' => 'متقدم متأخر',
             'email' => 'late@bunyan.test',
             'privacy_consent' => '1',
+            'adult_confirmation' => '1',
         ])->assertSessionHasErrors('registration');
         $this->assertSame(0, $closedRun->fresh()->form_starts_total);
 

@@ -67,23 +67,24 @@
 <!-- Applications Table -->
 <div class="card" style="padding: 0; overflow: hidden;">
     <div class="table-responsive">
-        <table class="admin-table">
-            <thead>
-                <tr>
-                    <th>المتقدم / البيانات الأساسية</th>
-                    <th>الإجابات على نموذج التسجيل</th>
-                    <th>حالة القبول</th>
-                    <th>المقابلة</th>
-                    <th>حالة الإشعار</th>
-                    <th>الحضور / تيليجرام</th>
-                    <th style="min-width: 220px;">القرار والإجراءات</th>
+        <table class="admin-table mobile-record-table" role="table" aria-label="طلبات التسجيل">
+            <thead role="rowgroup">
+                <tr role="row">
+                    <th role="columnheader" scope="col">المتقدم / البيانات الأساسية</th>
+                    <th role="columnheader" scope="col">الإجابات على نموذج التسجيل</th>
+                    <th role="columnheader" scope="col">حالة القبول</th>
+                    <th role="columnheader" scope="col">المقابلة</th>
+                    <th role="columnheader" scope="col">حالة الإشعار</th>
+                    <th role="columnheader" scope="col">الحضور / تيليجرام</th>
+                    <th role="columnheader" scope="col" style="min-width: 220px;">القرار والإجراءات</th>
                 </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
                 @forelse($applications as $app)
-                    <tr>
+                    <tr role="row">
                         <!-- Applicant Details -->
-                        <td>
+                        <td role="cell">
+                            <span class="mobile-cell-label" aria-hidden="true">المتقدّم</span>
                             <strong style="color: var(--text-earth-dark); display: block; font-size: 0.95rem;">
                                 {{ $app->student->full_name }}
                             </strong>
@@ -97,7 +98,8 @@
                         </td>
 
                         <!-- Answers rendered against the exact historical form snapshot -->
-                        <td style="max-width: 280px;">
+                        <td role="cell" style="max-width: 280px;">
+                            <span class="mobile-cell-label" aria-hidden="true">إجابات الطلب</span>
                             <details style="cursor: pointer; font-size: 0.85rem;">
                                 <summary style="color: var(--accent-orange); font-weight: 700; user-select: none;">
                                     <x-icon name="book" /> عرض الإجابات (الإصدار v{{ $app->formVersion?->version_number ?? '1' }})
@@ -137,7 +139,8 @@
                         </td>
 
                         <!-- Status Badge -->
-                        <td>
+                        <td role="cell">
+                            <span class="mobile-cell-label" aria-hidden="true">حالة القبول</span>
                             @if($app->status === 'accepted')
                                 <span class="badge badge-accepted">مقبول</span>
                             @elseif($app->status === 'waitlisted')
@@ -152,7 +155,8 @@
                         </td>
 
                         <!-- Interview Confirmed -->
-                        <td style="font-size: 0.85rem;">
+                        <td role="cell" style="font-size: 0.85rem;">
+                            <span class="mobile-cell-label" aria-hidden="true">المقابلة</span>
                             @if($app->interview_confirmed)
                                 <span style="color: var(--success); font-weight: 700;"><x-icon name="check" /> أجرى المقابلة</span>
                             @else
@@ -161,7 +165,8 @@
                         </td>
 
                         <!-- Notification Delivery -->
-                        <td style="font-size: 0.8rem;">
+                        <td role="cell" style="font-size: 0.8rem;">
+                            <span class="mobile-cell-label" aria-hidden="true">الإشعار</span>
                             @php $d = $latestDeliveries->get($app->id); @endphp
                             @if($d)
                                 <span>{{ $d->statusLabel() }}</span>
@@ -175,7 +180,8 @@
                         </td>
 
                         <!-- Attendance / Telegram -->
-                        <td style="font-size: 0.8rem;">
+                        <td role="cell" style="font-size: 0.8rem;">
+                            <span class="mobile-cell-label" aria-hidden="true">الحضور</span>
                             <div>
                                 @if($app->attendance_status === 'confirmed_present')
                                     <span style="color: var(--success); font-weight: 700;"><x-icon name="check" /> حاضر ({{ $app->attendance_confirmed_at?->format('m-d') }})</span>
@@ -193,11 +199,12 @@
                         </td>
 
                         <!-- Decision and Actions -->
-                        <td>
+                        <td role="cell">
+                            <span class="mobile-cell-label" aria-hidden="true">القرار والإجراءات</span>
                             <!-- Decision Form -->
                             <form action="{{ route('admin.applications.decision', $app) }}" method="POST" style="margin-bottom: 0.5rem;">
                                 @csrf
-                                <div style="display: flex; gap: 0.35rem; margin-bottom: 0.35rem;">
+                                <div style="display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.35rem;">
                                     <button type="submit" name="status" value="accepted" class="btn-success" style="padding: 0.3rem 0.5rem; font-size: 0.75rem;">
                                         قبول
                                     </button>
@@ -263,8 +270,8 @@
                         </td>
                     </tr>
                 @empty
-                    <tr>
-                        <td colspan="7" style="text-align: center; padding: 3rem; color: var(--muted-stone);">
+                    <tr role="row">
+                        <td role="cell" colspan="7" style="text-align: center; padding: 3rem; color: var(--muted-stone);">
                             لا توجد طلبات متطابقة مع التصفية الحالية.
                         </td>
                     </tr>

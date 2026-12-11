@@ -39,6 +39,8 @@
                 <label style="display: block; font-weight: 700; margin-bottom: 0.35rem; font-size: 0.85rem;">عنوان الدفعة *</label>
                 <input type="text" name="cohort_title" class="form-control" value="{{ old('cohort_title') }}" required placeholder="معسكر هندسة البرمجيات — الدفعة الأولى">
             </div>
+        <div><label for="index-participant_requirements">لمن البرنامج وما متطلبات المشاركة؟</label><textarea id="index-participant_requirements" name="participant_requirements" maxlength="1500" class="form-control">{{ old('participant_requirements') }}</textarea></div>
+        <div><label for="index-time_commitment">الوقت المطلوب من المشارك</label><textarea id="index-time_commitment" name="time_commitment" maxlength="500" class="form-control">{{ old('time_commitment') }}</textarea></div>
 
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 1rem;">
                 <div>

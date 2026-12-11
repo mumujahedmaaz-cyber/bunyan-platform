@@ -11,7 +11,7 @@
     <!-- Google Font: Alexandria -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400..800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 
     <style>
         :root {
@@ -315,9 +315,14 @@
             <li class="{{ request()->routeIs('admin.dashboard') ? 'active' : '' }}">
                 <a href="{{ route('admin.dashboard') }}"><x-icon name="chart" /> النظرة العامة والمؤشرات</a>
             </li>
+            @endcan
+            @can('manage-users')
             <li class="{{ request()->routeIs('admin.users.*') ? 'active' : '' }}">
                 <a href="{{ route('admin.users.index') }}"><x-icon name="users" /> إدارة المستخدمين</a>
             </li>
+            @endcan
+            @can('mentor-dashboard')
+                <li><a href="{{ route('admin.mentor.index') }}">معسكراتي للإرشاد</a></li>
             @endcan
             @can('manage-programs')
             <li class="{{ request()->routeIs('admin.programs.*') ? 'active' : '' }}">

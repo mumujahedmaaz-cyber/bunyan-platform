@@ -126,6 +126,17 @@
 
     <div style="font-size: 1.05rem; line-height: 1.8; color: var(--text-earth); margin-bottom: 1.5rem;">
         {{ $program->short_description }}
+        @if($run->participant_requirements)
+            <p><strong>لمن هذا البرنامج؟</strong> {{ $run->participant_requirements }}</p>
+        @endif
+        @if($run->time_commitment)
+            <p><strong>الوقت المطلوب</strong> {{ $run->time_commitment }}</p>
+        @endif
+        <p>التسجيل للبالغين (18 سنة فما فوق).</p>
+        <p>{{ $run->program_type === 'bootcamp'
+            ? 'شهادة إتمام المعسكر تعتمد على اجتياز المراحل وتحقيق متطلبات المهام والحضور.'
+            : 'شهادة حضور الورشة تُصدر بعد تأكيد الحضور.' }}</p>
+        <a href="{{ route('public.applications.status') }}">سبق وقدّمت؟ تابع طلبك</a>
     </div>
 
     @if(!empty($program->full_content))
@@ -181,15 +192,17 @@
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem;">
                 <div class="form-group">
                     <label for="full_name">الاسم الكامل (الثلاثي) *</label>
-                    <input type="text" name="full_name" id="full_name" class="form-control" required maxlength="150" value="{{ old('full_name') }}">
+                    <input type="text" name="full_name" id="full_name" autocomplete="name" class="form-control" required maxlength="150" value="{{ old('full_name') }}">
                 </div>
 
                 <div class="form-group">
                     <label for="email">البريد الإلكتروني الأساسي *</label>
-                    <input type="email" name="email" id="email" class="form-control" required maxlength="255" value="{{ old('email') }}">
+                    <input type="email" name="email" id="email" autocomplete="email" class="form-control" required maxlength="255" value="{{ old('email') }}">
                 </div>
             </div>
 
+            <details class="application-optional" @if($errors->hasAny(['phone', 'telegram_username', 'github_url', 'linkedin_url'])) open @endif>
+                <summary>بيانات إضافية (اختيارية)</summary>
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem;">
                 <div class="form-group">
                     <label for="phone">رقم الهاتف (مع الرمز الدولي)</label>
@@ -214,6 +227,8 @@
                 </div>
             </div>
 
+            </details>
+
             <!-- Dynamic Form Questions from schema_snapshot_json -->
             @php
                 $questions = $run->activeFormVersion->schema_snapshot_json['questions'] ?? [];
@@ -235,9 +250,11 @@
                         @endphp
 
                         <div class="form-group">
-                            <label for="q_{{ $uid }}">
-                                {{ $label }} @if($isRequired)<span style="color: var(--accent-orange); font-weight: 900;">*</span>@endif
-                            </label>
+                            @if($type !== 'multi_select')
+                                <label for="q_{{ $uid }}">
+                                    {{ $label }} @if($isRequired)<span style="color: var(--accent-orange); font-weight: 900;">*</span>@endif
+                                </label>
+                            @endif
 
                             @if($helpText)
                                 <small style="display: block; color: var(--muted-stone); margin-bottom: 0.4rem;">{{ $helpText }}</small>
@@ -266,14 +283,15 @@
                                 </select>
 
                             @elseif($type === 'multi_select')
-                                <div class="checkbox-group">
+                                <fieldset class="checkbox-group" style="border: 0; padding: 0; min-inline-size: 0;">
+                                    <legend>{{ $label }} @if($isRequired) (مطلوب) @endif</legend>
                                     @foreach($question['options'] ?? [] as $opt)
                                         <label class="checkbox-option">
                                             <input type="checkbox" name="answers[{{ $uid }}][]" value="{{ e($opt) }}" {{ is_array(old('answers.'.$uid)) && in_array($opt, old('answers.'.$uid)) ? 'checked' : '' }}>
                                             <span>{{ e($opt) }}</span>
                                         </label>
                                     @endforeach
-                                </div>
+                                </fieldset>
 
                             @elseif($type === 'rating_1_5')
                                 <select name="answers[{{ $uid }}]" id="q_{{ $uid }}" class="form-control" {{ $isRequired ? 'required' : '' }}>
@@ -296,8 +314,14 @@
             <div class="form-group" style="margin-top: 1.5rem;">
                 <label class="checkbox-option" style="font-weight: 500;">
                     <input type="checkbox" name="privacy_consent" value="1" required {{ old('privacy_consent') ? 'checked' : '' }}>
-                    <span>أوافق على سياسة الخصوصية واستخدام بياناتي لأغراض الفرز والتواصل التدريبي في منصة بنيان *</span>
+                    <span>أوافق على استخدام بياناتي للفرز والتواصل التدريبي *</span>
                 </label>
+                <p><a href="{{ route('public.privacy') }}">اقرأ سياسة الخصوصية</a></p>
+                <label>
+                    <input type="checkbox" name="adult_confirmation" value="1" @checked(old('adult_confirmation')) required>
+                    أؤكد أن عمري 18 سنة أو أكثر *
+                </label>
+                @error('adult_confirmation') <p role="alert">التسجيل متاح لمن أتمّ 18 سنة.</p> @enderror
             </div>
 
             <div style="text-align: center; margin-top: 2rem;">

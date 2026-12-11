@@ -66,8 +66,6 @@ class StudentPortalController extends Controller
                     if ($partnerStudent !== null) {
                         $buddyInfoByEnrollment[$enrollment->id] = [
                             'name' => $partnerStudent->full_name,
-                            'email' => $partnerStudent->email,
-                            'telegram_username' => $partnerStudent->telegram_username_cached,
                             'shared_streak_days' => (int) $pair->shared_streak_days,
                         ];
                     }

@@ -390,3 +390,26 @@ select option { background:var(--surface-2); color:var(--sand); padding:12px; }
  select option:checked { background:#50301c; color:var(--sand); }
  select::picker-icon { color:var(--accent-orange); }
 }
+
+.mobile-cell-label { display: none; }
+
+@media (max-width: 700px) {
+    .mobile-record-table { display: block; min-width: 0; }
+    .mobile-record-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        clip-path: inset(50%);
+        overflow: hidden;
+    }
+    .mobile-record-table tbody { display: grid; gap: 1rem; padding: .75rem; }
+    .mobile-record-table tbody tr {
+        display: block;
+        min-width: 0;
+        border: 1px solid var(--border);
+        border-radius: .75rem;
+    }
+    .mobile-record-table tbody td { display: block; min-width: 0 !important; overflow-wrap: anywhere; }
+    .mobile-cell-label { display: block; color: var(--secondary-text); font-size: .8rem; margin-bottom: .35rem; }
+    .mobile-record-table button { min-height: 36px; }
+}

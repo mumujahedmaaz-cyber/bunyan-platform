@@ -14,6 +14,7 @@ use App\Models\StageSession;
 use App\Models\StageTask;
 use App\Models\Student;
 use App\Models\User;
+use App\Services\Bootcamp\BootcampStageProgressionService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 
@@ -54,7 +55,7 @@ class BunyanDemoSeeder extends Seeder
             ]
         );
 
-        Student::firstOrCreate(
+        $demoPortalStudent = Student::firstOrCreate(
             ['email' => 'student@bunyan.team'],
             [
                 'user_id' => $demoStudentUser->id,
@@ -205,6 +206,28 @@ class BunyanDemoSeeder extends Seeder
                 'meeting_url' => 'https://meet.google.com/bootcamp-arch-session',
             ]
         );
+
+        $demoBootcampApplication = Application::firstOrCreate(
+            ['program_run_id' => $bootcampRun->id, 'student_id' => $demoPortalStudent->id],
+            [
+                'form_version_id' => $bootcampRun->active_form_version_id,
+                'status' => 'accepted',
+                'applicant_snapshot_json' => [
+                    'full_name' => $demoPortalStudent->full_name,
+                    'email' => $demoPortalStudent->email,
+                ],
+                'answers_json' => [],
+                'email_verified_at' => now(),
+                'interview_confirmed' => true,
+                'reviewed_by' => $admin->id,
+                'reviewed_at' => now(),
+            ],
+        );
+        if ($demoBootcampApplication->status === 'accepted') {
+            app(BootcampStageProgressionService::class)->enrollAcceptedApplicant(
+                $demoBootcampApplication, actorUserId: $admin->id,
+            );
+        }
 
         // 5. Demo Sample Certificate for Public Verification
         $demoStudent = Student::firstOrCreate(

@@ -18,8 +18,8 @@ class StudentAuthController extends Controller
     public function showLoginForm(): View|RedirectResponse
     {
         if (Auth::check()) {
-            return Auth::user()?->isAdmin()
-                ? redirect()->route('admin.dashboard')
+            return Auth::user()?->isStaff()
+                ? redirect()->route('admin.login')
                 : redirect()->route('student.dashboard');
         }
 
@@ -45,8 +45,8 @@ class StudentAuthController extends Controller
         Auth::login($user, $request->boolean('remember'));
         $request->session()->regenerate();
 
-        return $user->isAdmin()
-            ? redirect()->intended(route('admin.dashboard'))
+        return $user->isStaff()
+            ? redirect()->intended(route('admin.login'))
             : redirect()->intended(route('student.dashboard'));
     }
 

@@ -55,3 +55,7 @@ php artisan serve
 - للإنتاج جهّز `.env.production` خارج Git مع `APP_ENV=production` و`APP_DEBUG=false` و`APP_URL` بعنوان HTTPS ومفتاح تطبيق مستقل. وفّر لـ Compose متغيرات MySQL في ملف خارجي عبر `--env-file .env.production`. شغّل `docker compose --env-file .env.production up -d --build`، ونفّذ `php artisan migrate --seed --force` داخل خدمة `app` مع قاعدة الإنتاج النظيفة. ينشئ seeder في الإنتاج بيانات مرجعية فقط. أنشئ مسؤول المنصة بـ `php artisan bunyan:provision-admin` واحفظ بيانات الدخول في مخزن آمن.
 - شغّل خدمة `scheduler` بنسخة واحدة. تأكد من أوامرها عبر `php artisan schedule:list` ومن صحة `worker`. اضبط ناقل بريد حقيقي وجرّب الإرسال إلى صندوق اختبار. فعّل `EMAIL_OUTBOX_ENABLED=true` لمعالجة البريد من قائمة الانتظار وجرّب فشل تسليم مضبوطاً ثم التعافي منه. اضبط عنوان `MAIL_FROM_ADDRESS` على عنوان يستطيع الفريق متابعة طلبات الخصوصية الواردة إليه.
 - حدّد مسؤول النسخ الاحتياطي، واحفظ النسخ خارج مجلد المشروع. اختبر استعادة نسخة في قاعدة معزولة قبل فتح التسجيل، وتحقق من خلو الإنتاج من الحسابات والطلبات التجريبية.
+
+## سجل المشروع
+
+راجع [سجل المشروع](docs/project-status.md) لمعرفة التغييرات والقرارات والخطوات المتبقية.

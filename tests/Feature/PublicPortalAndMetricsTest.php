@@ -314,6 +314,35 @@ class PublicPortalAndMetricsTest extends TestCase
     /**
      * Test 3: End-to-End Public Application Draft -> Email Verification Web Flow.
      */
+    public function test_archive_lists_only_completed_public_workshop_recordings(): void
+    {
+        $recording = 'https://example.test/workshop-recording';
+        $this->workshopRun->update(['status' => 'completed', 'recorded_video_url' => $recording]);
+        $this->bootcampRun->update(['recorded_video_url' => 'https://example.test/bootcamp-recording']);
+
+        $hiddenProgram = $this->workshopProgram->replicate();
+        $hiddenProgram->slug = 'unpublished-workshop';
+        $hiddenProgram->is_published_on_catalog = false;
+        $hiddenProgram->save();
+        $hiddenRun = $this->workshopRun->replicate();
+        $hiddenRun->program_id = $hiddenProgram->id;
+        $hiddenRun->run_code = 'UNPUBLISHED';
+        $hiddenRun->recorded_video_url = 'https://example.test/unpublished-recording';
+        $hiddenRun->save();
+
+        foreach (['public.workshops.archive', 'public.home'] as $page) {
+            $this->get(route($page))->assertOk()
+                ->assertSee($recording)
+                ->assertDontSee('https://example.test/bootcamp-recording')
+                ->assertDontSee('https://example.test/unpublished-recording');
+        }
+
+        $this->workshopRun->update(['status' => 'ongoing']);
+        $this->get(route('public.workshops.archive'))->assertOk()
+            ->assertSee('لا توجد تسجيلات منشورة حالياً.')
+            ->assertDontSee($recording);
+    }
+
     public function test_end_to_end_public_application_draft_to_email_verification_web_flow(): void
     {
         $initialFormStarts = $this->workshopRun->form_starts_total;

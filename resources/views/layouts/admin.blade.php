@@ -1,17 +1,12 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-    <meta name="color-scheme" content="dark">
-    <meta name="theme-color" content="#100D0C">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'لوحة التحكم الإدارية — منصة بنيان')</title>
 
-    <!-- Google Font: Alexandria -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400..800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <x-theme-head />
 
     <style>
         :root {
@@ -21,7 +16,6 @@
             --text-earth-dark: var(--sand);
             --muted-stone: var(--secondary-text);
             --muted-stone-light: var(--secondary-text);
-            --accent-orange: #D35400;
             --accent-orange-hover: var(--orange-hover);
             --card-bg: var(--surface-2);
             --card-border: var(--border);
@@ -51,7 +45,6 @@
         a {
             color: inherit;
             text-decoration: none;
-            transition: all 0.2s;
         }
 
         /* Sidebar */
@@ -174,7 +167,6 @@
             align-items: center;
             gap: 0.4rem;
             font-size: 0.9rem;
-            transition: all 0.2s;
         }
 
         .btn-cta:hover {
@@ -307,7 +299,7 @@
     <aside class="sidebar" id="admin-navigation" aria-label="تنقل الإدارة">
         <button type="button" class="sidebar-close" data-menu-toggle="admin-navigation" aria-controls="admin-navigation" aria-expanded="false"><x-icon name="close" /><span class="sr-only">إغلاق القائمة</span></button>
         <div class="sidebar-brand">
-            <x-icon name="layers" class="brand-mark" /><span>بنيان<small>مساحة إدارة التعلّم</small></span>
+            <x-brand /><span>الإدارة</span>
         </div>
 
         <ul class="sidebar-nav"><li class="nav-group">مساحة العمل</li>
@@ -378,33 +370,12 @@
             <div>
                 <strong style="font-size: 1.15rem; color: var(--text-earth-dark);">@yield('header_title', 'لوحة التحكم الإدارية')</strong>
             </div>
-            <div>
-                <span style="font-size: 0.85rem; color: var(--muted-stone);">التوقيت المعتمد: UTC | {{ now()->format('Y-m-d H:i') }}</span>
-            </div>
+            <x-theme-toggle />
         </div>
 
         <main class="content-area" id="main-content" tabindex="-1">
-            @if(session('success_message'))
-                <div class="alert alert-success">
-                    <x-icon name="check" /> {{ session('success_message') }}
-                </div>
-            @endif
-
-            @if($errors->any())
-                <div class="alert alert-error" style="display: flex; align-items: flex-start; gap: 0.75rem;">
-                    <span style="font-size: 1.25rem; line-height: 1.2;"><x-icon name="alert" /></span>
-                    <div style="flex: 1;">
-                        <strong style="display: block; margin-bottom: 0.25rem;">يرجى تصحيح الأخطاء التالية:</strong>
-                        <ul style="margin: 0; padding-right: 1.25rem; font-size: 0.9rem;">
-                            @foreach($errors->all() as $err)
-                                <li>{{ $err }}</li>
-                            @endforeach
-                        </ul>
-                    </div>
-                </div>
-            @endif
-
-            <header class="workspace-heading"><span class="eyebrow">بنيان / مساحة العمليات</span><h1>@yield('header_title', 'لوحة التحكم الإدارية')</h1><p>@yield('page_description', 'أدر رحلة التعلّم، وتابع الإجراءات من مساحة واحدة.')</p></header>
+            <x-feedback />
+            <header class="workspace-heading"><h1>@yield('header_title', 'لوحة التحكم الإدارية')</h1>@hasSection('page_description')<p>@yield('page_description')</p>@endif</header>
             @yield('content')
         </main>
     </div>

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -59,6 +60,20 @@ class ProgramRun extends Model
             'created_at' => 'immutable_datetime',
             'updated_at' => 'immutable_datetime',
         ];
+    }
+
+    public function scopePublicWorkshopRecordings(Builder $query): Builder
+    {
+        return $query->where('program_type', 'workshop')
+            ->where('status', 'completed')
+            ->whereHas('program', fn (Builder $programs) => $programs->where('is_published_on_catalog', true))
+            ->where(function (Builder $recordings): void {
+                $recordings->whereLike('recorded_video_url', 'https://%')
+                    ->orWhereLike('recorded_video_url', 'http://%');
+            })
+            ->with('program')
+            ->orderByDesc('ends_at')
+            ->orderByDesc('id');
     }
 
     public function registrationIsOpen(): bool

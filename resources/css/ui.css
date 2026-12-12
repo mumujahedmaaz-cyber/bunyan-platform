@@ -45,7 +45,7 @@ body { background: radial-gradient(ellipse at 15% 0%,#5d403726,transparent 50%),
 button,input,select,textarea { font:inherit; }
 input:-webkit-autofill,input:-webkit-autofill:focus { -webkit-box-shadow:0 0 0 1000px var(--surface-2) inset!important; -webkit-text-fill-color:var(--sand)!important; caret-color:var(--sand); }
 button,a,input,select,textarea,summary { touch-action:manipulation; }
-a,button,summary { transition:color 160ms,background-color 160ms,border-color 160ms,transform 180ms var(--ease); }
+a,button,summary { transition:transform 180ms var(--ease); }
 button { cursor:pointer; }
 button:active,.btn-cta:active { transform:translateY(1px); }
 a { text-underline-offset:5px; }

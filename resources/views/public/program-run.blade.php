@@ -1,6 +1,7 @@
 @extends('layouts.public')
 
 @section('title', e($program->title) . ' — ' . e($run->cohort_title) . ' | بنيان')
+@section('body_class', 'program-page')
 
 @push('styles')
 <style>
@@ -97,31 +98,35 @@
 <nav class="breadcrumb" aria-label="مسار الصفحة"><a href="{{ route('public.home') }}#programs">دليل البرامج</a><span>/</span><span>{{ $run->cohort_title }}</span></nav><div class="run-layout">
 <!-- Program Run Header Card -->
 <div class="run-header-card">
-    <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem; margin-bottom: 1rem;">
-        <div>
-            <span style="display: inline-block; padding: 0.25rem 0.75rem; border-radius: 6px; font-size: 0.85rem; font-weight: 700; background-color: {{ $program->type === 'bootcamp' ? 'var(--surface-3)' : 'var(--surface-3)' }}; color: {{ $program->type === 'bootcamp' ? 'var(--sand)' : 'var(--sand)' }}; margin-bottom: 0.5rem;">
-                {{ $program->type === 'bootcamp' ? 'معسكر تدريبي مكثف' : 'ورشة عمل تفاعلية' }}
-            </span>
-            <h1 style="font-size: 2.2rem; font-weight: 900; color: var(--text-earth-dark);">{{ $program->title }}</h1>
-            <p style="font-size: 1.2rem; color: var(--accent-orange); font-weight: 700;">{{ $run->cohort_title }} <bdi dir="ltr">{{ $run->run_code }}</bdi></p>
+    <div class="program-run-lead">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem; margin-bottom: 1rem;">
+            <div>
+                <span style="display: inline-block; padding: 0.25rem 0.75rem; border-radius: 6px; font-size: 0.85rem; font-weight: 700; background-color: {{ $program->type === 'bootcamp' ? 'var(--surface-3)' : 'var(--surface-3)' }}; color: {{ $program->type === 'bootcamp' ? 'var(--sand)' : 'var(--sand)' }}; margin-bottom: 0.5rem;">
+                    {{ $program->type === 'bootcamp' ? 'معسكر تدريبي مكثف' : 'ورشة عمل تفاعلية' }}
+                </span>
+                <h1 style="font-size: 2.2rem; font-weight: 900; color: var(--text-earth-dark);">{{ $program->title }}</h1>
+                <p style="font-size: 1.2rem; color: var(--accent-orange); font-weight: 700;">{{ $run->cohort_title }} <bdi dir="ltr">{{ $run->run_code }}</bdi></p>
+            </div>
+            <div>
+                @if($run->registrationIsOpen())
+                    <span style="background: var(--success-bg); color: var(--success); padding: 0.5rem 1rem; border-radius: 8px; font-weight: 700; font-size: 0.95rem;">
+                         التسجيل متاح الآن
+                    </span>
+                @elseif($run->status === 'registration_open' && $run->registration_starts_at?->isFuture())
+                    <span>لم يبدأ التسجيل بعد. يفتح في <bdi>{{ $run->registration_starts_at->format('Y-m-d H:i') }} {{ config('app.timezone') }}</bdi></span>
+                @elseif($run->status === 'ongoing')
+                    <span style="background: var(--surface-3); color: var(--sand); padding: 0.5rem 1rem; border-radius: 8px; font-weight: 700; font-size: 0.95rem;">
+                         الدفعة جارية حالياً
+                    </span>
+                @else
+                    <span style="background: var(--warning-bg); color: var(--warning); padding: 0.5rem 1rem; border-radius: 8px; font-weight: 700; font-size: 0.95rem;">
+                        التسجيل مغلق
+                    </span>
+                @endif
+            </div>
         </div>
-        <div>
-            @if($run->registrationIsOpen())
-                <span style="background: var(--success-bg); color: var(--success); padding: 0.5rem 1rem; border-radius: 8px; font-weight: 700; font-size: 0.95rem;">
-                     التسجيل متاح الآن
-                </span>
-            @elseif($run->status === 'registration_open' && $run->registration_starts_at?->isFuture())
-                <span>لم يبدأ التسجيل بعد. يفتح في <bdi>{{ $run->registration_starts_at->format('Y-m-d H:i') }} {{ config('app.timezone') }}</bdi></span>
-            @elseif($run->status === 'ongoing')
-                <span style="background: var(--surface-3); color: var(--sand); padding: 0.5rem 1rem; border-radius: 8px; font-weight: 700; font-size: 0.95rem;">
-                     الدفعة جارية حالياً
-                </span>
-            @else
-                <span style="background: var(--warning-bg); color: var(--warning); padding: 0.5rem 1rem; border-radius: 8px; font-weight: 700; font-size: 0.95rem;">
-                    التسجيل مغلق
-                </span>
-            @endif
-        </div>
+
+        <x-program-image :type="$program->type" sizes="(max-width: 700px) calc(100vw - 64px), 280px" />
     </div>
 
     <div style="font-size: 1.05rem; line-height: 1.8; color: var(--text-earth); margin-bottom: 1.5rem;">
@@ -136,7 +141,7 @@
         <p>{{ $run->program_type === 'bootcamp'
             ? 'شهادة إتمام المعسكر تعتمد على اجتياز المراحل وتحقيق متطلبات المهام والحضور.'
             : 'شهادة حضور الورشة تُصدر بعد تأكيد الحضور.' }}</p>
-        <a href="{{ route('public.applications.status') }}">سبق وقدّمت؟ تابع طلبك</a>
+        <a class="text-link" href="{{ route('public.applications.status') }}">سبق وقدّمت؟ تابع طلبك</a>
     </div>
 
     @if(!empty($program->full_content))
@@ -179,9 +184,9 @@
 <!-- Application Form or Closed Notice -->
 @if($run->registrationIsOpen() && $run->activeFormVersion)
     <div class="form-card" id="apply">
-        <div class="application-steps" aria-label="مراحل التقديم"><span>01 تعبئة الطلب</span><span>02 تأكيد البريد</span><span>03 مراجعة الطلب</span></div><h2 class="section-heading">نموذج التقديم والانضمام للدفعة</h2>
+        <h2 class="section-heading">التقديم للدفعة</h2>
         <p style="color: var(--muted-stone); margin-bottom: 2rem;">
-            يرجى تعبئة البيانات بدقة. بعد إرسال النموذج ستصلك رسالة تحقق عبر بريدك الإلكتروني لتثبيت الطلب.
+            بعد إرسال النموذج، افتح رابط التأكيد الذي يصلك بالبريد حتى يبدأ الفريق بمراجعة طلبك.
         </p>
 
         <form action="{{ route('public.runs.apply', ['programSlug' => $program->slug, 'runCode' => $run->run_code]) }}" method="POST">
@@ -189,7 +194,7 @@
             <input type="hidden" name="traffic_source" value="{{ $trafficSource }}">
 
             <h3 class="form-section-label">بياناتك الأساسية</h3>
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem;">
+            <div class="field-grid">
                 <div class="form-group">
                     <label for="full_name">الاسم الكامل (الثلاثي) *</label>
                     <input type="text" name="full_name" id="full_name" autocomplete="name" class="form-control" required maxlength="150" value="{{ old('full_name') }}">
@@ -203,7 +208,7 @@
 
             <details class="application-optional" @if($errors->hasAny(['phone', 'telegram_username', 'github_url', 'linkedin_url'])) open @endif>
                 <summary>بيانات إضافية (اختيارية)</summary>
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem;">
+            <div class="field-grid">
                 <div class="form-group">
                     <label for="phone">رقم الهاتف (مع الرمز الدولي)</label>
                     <input type="text" name="phone" id="phone" class="form-control" maxlength="30" value="{{ old('phone') }}">
@@ -215,7 +220,7 @@
                 </div>
             </div>
 
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem;">
+            <div class="field-grid">
                 <div class="form-group">
                     <label for="github_url">رابط حساب غيتهاب (GitHub)</label>
                     <input type="url" name="github_url" id="github_url" class="form-control" maxlength="255" placeholder="https://github.com/..." value="{{ old('github_url') }}">
@@ -316,7 +321,7 @@
                     <input type="checkbox" name="privacy_consent" value="1" required {{ old('privacy_consent') ? 'checked' : '' }}>
                     <span>أوافق على استخدام بياناتي للفرز والتواصل التدريبي *</span>
                 </label>
-                <p><a href="{{ route('public.privacy') }}">اقرأ سياسة الخصوصية</a></p>
+                <p><a class="text-link" href="{{ route('public.privacy') }}">اقرأ سياسة الخصوصية</a></p>
                 <label>
                     <input type="checkbox" name="adult_confirmation" value="1" @checked(old('adult_confirmation')) required>
                     أؤكد أن عمري 18 سنة أو أكثر *

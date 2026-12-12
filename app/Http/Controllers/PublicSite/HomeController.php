@@ -28,13 +28,7 @@ class HomeController extends Controller
             ->where('is_published_on_catalog', true)
             ->get();
 
-        $recordedWorkshops = ProgramRun::with('program')
-            ->where('program_type', 'workshop')
-            ->where('status', 'completed')
-            ->whereNotNull('recorded_video_url')
-            ->orderByDesc('ends_at')
-            ->take(8)
-            ->get();
+        $recordedWorkshops = ProgramRun::publicWorkshopRecordings()->take(3)->get();
 
         $featuredReviews = Review::with([
             'student:id,full_name',

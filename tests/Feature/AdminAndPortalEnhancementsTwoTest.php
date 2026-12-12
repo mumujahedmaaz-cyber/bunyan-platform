@@ -433,7 +433,7 @@ class AdminAndPortalEnhancementsTwoTest extends TestCase
             ->assertSee('issueMonth=6', false);
     }
 
-    public function test_public_home_page_displays_quick_filters_run_metadata_and_faq(): void
+    public function test_public_home_page_displays_catalog_filters_run_metadata_and_faq(): void
     {
         $program = Program::create([
             'type' => 'bootcamp',
@@ -457,15 +457,15 @@ class AdminAndPortalEnhancementsTwoTest extends TestCase
 
         $this->get(route('public.home'))
             ->assertOk()
-            ->assertSee('data-quick-filter="all"', false)
-            ->assertSee('data-quick-filter="bootcamp"', false)
-            ->assertSee('data-quick-filter="workshop"', false)
-            ->assertSee('data-quick-filter="recorded"', false)
-            ->assertSee('لقاءات مسجّلة')
-            ->assertSee('تاريخ البدء:')
-            ->assertSee('المدة:')
+            ->assertSee('id="program-type"', false)
+            ->assertSee('id="program-availability"', false)
+            ->assertSee('data-registration="open"', false)
+            ->assertDontSee('data-quick-filter', false)
+            ->assertSee('أرشيف الورش المسجّلة')
+            ->assertSee('البداية')
+            ->assertSee('المدة')
             ->assertSee('3 أسابيع')
             ->assertSee('الأسئلة الشائعة')
-            ->assertSee('هل برامج ومعسكرات منصة بنيان مجانية؟');
+            ->assertSee('كيف أعرف نتيجة طلبي؟');
     }
 }

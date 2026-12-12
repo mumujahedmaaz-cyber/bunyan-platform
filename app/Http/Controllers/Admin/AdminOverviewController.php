@@ -7,6 +7,10 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AutomationOutbox;
 use App\Models\NotificationDelivery;
+use App\Models\Application;
+use App\Models\DailyLog;
+use App\Models\ProgramRun;
+use App\Models\TaskSubmission;
 use App\Models\SiteMetric;
 use App\Services\Analytics\SiteMetricsService;
 use App\Services\Security\AuditLoggerService;
@@ -34,7 +38,16 @@ class AdminOverviewController extends Controller
             'notification_ambiguous' => NotificationDelivery::where('status', 'ambiguous_needs_review')->count(),
         ];
 
-        return view('admin.overview', compact('metrics', 'outboxSummary'));
+        $applications = Application::where('status', 'under_review')
+            ->selectRaw('program_run_id, count(*) as total')->groupBy('program_run_id')->pluck('total', 'program_run_id');
+        $submissions = TaskSubmission::where('status', 'pending_review')
+            ->selectRaw('program_run_id, count(*) as total')->groupBy('program_run_id')->pluck('total', 'program_run_id');
+        $blockers = DailyLog::where('has_blocker', true)->whereIn('blocker_status', ['open', 'in_progress'])
+            ->selectRaw('program_run_id, count(*) as total')->groupBy('program_run_id')->pluck('total', 'program_run_id');
+        $workRuns = ProgramRun::whereKey($applications->keys()->merge($submissions->keys())->merge($blockers->keys())->unique()->all())
+            ->orderBy('cohort_title')->get(['id', 'cohort_title', 'program_type']);
+
+        return view('admin.overview', compact('metrics', 'outboxSummary', 'workRuns', 'applications', 'submissions', 'blockers'));
     }
 
     public function recalculateMetrics(): RedirectResponse

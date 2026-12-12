@@ -36,14 +36,13 @@
 @endphp
 
 @section('content')
-<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;margin:28px 0;">
+<div class="student-overview">
     <div>
-        <h1 style="font-size:1.8rem;margin-bottom:4px;">أهلاً {{ $user->name }}</h1>
-        <p style="color:var(--muted-stone);">متابعة معسكراتك، مهام المرحلة والجلسات، سلسلة الالتزام اليومية، وطلباتك وشهاداتك.</p>
+        <h1>أهلاً {{ $user->name }}</h1>
     </div>
     <form method="POST" action="{{ route('student.logout') }}">
         @csrf
-        <button type="submit" style="background:transparent;border:1px solid var(--card-border);color:var(--text-earth);padding:10px 18px;border-radius:10px;cursor:pointer;">
+        <button type="submit" class="btn-secondary">
             تسجيل الخروج
         </button>
     </form>
@@ -59,7 +58,7 @@
             $tasks = $stage?->tasks ?? collect();
             $sessions = $stage?->sessions ?? collect();
         @endphp
-        <div style="background:var(--card-bg);border:1px solid var(--card-border);border-radius:16px;padding:24px;margin-bottom:20px;display:grid;gap:20px;">
+        <article class="student-enrollment">
             <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;">
                 <div>
                     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -72,17 +71,6 @@
                         المرحلة الحالية: <strong>{{ $stage?->title ?? '—' }}</strong>
                     </p>
                 </div>
-                <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;">
-                    <span style="background:var(--bg-sand);padding:8px 14px;border-radius:10px;border:1px solid var(--card-border);">
-                        سلسلة الالتزام: <strong>{{ $enrollment->current_streak_days }} يوم</strong>
-                    </span>
-                    <span style="background:var(--bg-sand);padding:8px 14px;border-radius:10px;border:1px solid var(--card-border);">
-                        النقاط: <strong>{{ $enrollment->cached_total_points }}</strong>
-                    </span>
-                    <span style="background:var(--bg-sand);padding:8px 14px;border-radius:10px;border:1px solid var(--card-border);">
-                        الدروع المتبقية: <strong>{{ $enrollment->shields_remaining_in_stage }}</strong>
-                    </span>
-                </div>
             </div>
 
             @if($canSubmitWork)
@@ -93,19 +81,99 @@
                     ))->sortBy(fn ($task) => $task->deadline_at?->getTimestamp() ?? PHP_INT_MAX)->first();
                     $lastSubmission = $enrollment->submissions->first();
                 @endphp
-                <section aria-label="الخطوة التالية">
+                <section class="student-next" aria-label="الخطوة التالية">
                     <h4>المطلوب الآن</h4>
                     @if($nextTask)
-                        <p>{{ $nextTask->title }} @if($nextTask->deadline_at) — قبل {{ $nextTask->deadline_at->format('Y-m-d') }} @endif</p>
+                        <p>{{ $nextTask->title }} @if($nextTask->deadline_at) — قبل <bdi>{{ $nextTask->deadline_at->format('Y-m-d') }}</bdi> @endif</p>
+                        <a class="btn-cta" href="#task-{{ $enrollment->id }}-{{ $nextTask->id }}">انتقل إلى المهمة</a>
                     @else
                         <p>ما في تسليم مطلوب حالياً في هذه المرحلة.</p>
                     @endif
                     @if($lastSubmission)
                         <p>آخر تسليم: {{ $submissionStatusLabels[$lastSubmission->status] ?? 'تم الاستلام' }}</p>
                     @endif
-                    <a href="#daily-log-{{ $enrollment->id }}">اطلب مساعدة من المرشد</a>
+                    <a class="text-link" href="#daily-log-{{ $enrollment->id }}">اطلب مساعدة من المرشد</a>
                 </section>
             @endif
+
+            {{-- Stage Tasks & Submissions --}}
+            <div style="background:var(--bg-sand);padding:16px;border-radius:12px;border:1px solid var(--card-border);">
+                <strong style="display:block;margin-bottom:10px;">مهام المرحلة الحالية</strong>
+                @forelse($tasks as $task)
+                    @php
+                        $latestSub = $enrollment->submissions->firstWhere('task_id', $task->id);
+                    @endphp
+                    <div id="task-{{ $enrollment->id }}-{{ $task->id }}" tabindex="-1" style="padding:14px;background:var(--card-bg);border-radius:10px;border:1px solid var(--card-border);margin-bottom:12px;">
+                        <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+                            <div>
+                                <div style="font-weight:700;">{{ $task->title }}</div>
+                                @if($task->description)
+                                    <p style="font-size:0.88rem;color:var(--muted-stone);margin-top:4px;">{{ $task->description }}</p>
+                                @endif
+                            </div>
+                            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:0.82rem;">
+                                <span style="padding:3px 10px;border-radius:999px;background:var(--bg-sand);border:1px solid var(--card-border);">
+                                    {{ $task->is_mandatory_stage_project ? 'مشروع/مهمة إلزامية' : 'مهمة مرحلة' }}
+                                </span>
+                                <span style="padding:3px 10px;border-radius:999px;background:var(--bg-sand);border:1px solid var(--card-border);">
+                                    المكافأة: {{ $task->base_points_reward }} نقطة
+                                </span>
+                                @if($task->deadline_at)
+                                    <span style="color:var(--muted-stone);">الموعد: {{ $task->deadline_at->format('Y-m-d') }}</span>
+                                @endif
+                            </div>
+                        </div>
+
+                        @if($latestSub)
+                            @php
+                                $needsRevision = $latestSub->status === 'changes_requested';
+                            @endphp
+                            <div style="padding:10px 12px;border-radius:8px;background:{{ $needsRevision ? 'rgba(211,84,0,0.14)' : 'var(--bg-sand)' }};border:1px solid {{ $needsRevision ? 'var(--accent-orange)' : 'var(--card-border)' }};margin-bottom:10px;font-size:0.85rem;">
+                                <div>
+                                    الحالة: <strong>{{ $submissionStatusLabels[$latestSub->status] ?? $latestSub->status }}</strong>
+                                    (الإصدار #{{ $latestSub->version_number }})
+                                </div>
+                                @if($latestSub->reviewer_feedback_text)
+                                    <div style="margin-top:4px;color:{{ $needsRevision ? 'var(--text-earth)' : 'var(--muted-stone)' }};">
+                                        <strong>{{ $needsRevision ? 'مطلوب تعديلات من المراجع:' : 'ملاحظات المراجع:' }}</strong>
+                                        {{ $latestSub->reviewer_feedback_text }}
+                                    </div>
+                                @endif
+                            </div>
+                        @endif
+
+                        @if($canSubmitWork && ! in_array($latestSub?->status, ['approved', 'approved_distinction'], true))
+                            <form method="POST" action="{{ route('student.tasks.submit', [$enrollment, $task]) }}" style="display:grid;gap:10px;">
+                                @csrf
+                                <div style="display:grid;grid-template-columns:2fr 1fr;gap:10px;">
+                                    <input type="url" name="github_repo_url" aria-label="رابط مستودع GitHub" placeholder="رابط مستودع GitHub (https://github.com/...)" required
+                                           value="{{ old('github_repo_url', $latestSub?->github_repo_url) }}"
+                                           style="padding:9px;border-radius:8px;border:1px solid var(--card-border);background:var(--bg-sand);color:var(--text-earth);">
+                                    <input type="text" name="commit_sha" aria-label="معرّف التعديل (اختياري)" placeholder="Commit SHA (اختياري)" maxlength="64"
+                                           value="{{ old('commit_sha', $latestSub?->commit_sha) }}"
+                                           style="padding:9px;border-radius:8px;border:1px solid var(--card-border);background:var(--bg-sand);color:var(--text-earth);">
+                                </div>
+                                <input type="text" name="explanation_text" aria-label="شرح الحل والتغييرات" placeholder="اشرح الحل والتغييرات التي نفذتها (5 أحرف على الأقل)..." required minlength="5" maxlength="2000"
+                                       value="{{ old('explanation_text', $latestSub?->explanation_text) }}"
+                                       style="padding:9px;border-radius:8px;border:1px solid var(--card-border);background:var(--bg-sand);color:var(--text-earth);">
+                                <div>
+                                    <button type="submit" class="btn-cta" style="border:none;cursor:pointer;padding:7px 16px;font-size:0.85rem;">
+                                        @if($latestSub?->status === 'changes_requested')
+                                            إعادة تسليم نسخة جديدة (الإصدار #{{ $latestSub->version_number + 1 }})
+                                        @elseif($latestSub)
+                                            تحديث تسليم الحل
+                                        @else
+                                            تسليم الحل
+                                        @endif
+                                    </button>
+                                </div>
+                            </form>
+                        @endif
+                    </div>
+                @empty
+                    <p style="font-size:0.9rem;color:var(--muted-stone);">لا توجد مهام مضافة لهذه المرحلة حتى الآن.</p>
+                @endforelse
+            </div>
 
             {{-- Stage Progress Bar --}}
             @php
@@ -191,84 +259,19 @@
                 </div>
             @endif
 
-            {{-- Stage Tasks & Submissions --}}
-            <div style="background:var(--bg-sand);padding:16px;border-radius:12px;border:1px solid var(--card-border);">
-                <strong style="display:block;margin-bottom:10px;">مهام المرحلة الحالية</strong>
-                @forelse($tasks as $task)
-                    @php
-                        $latestSub = $enrollment->submissions->firstWhere('task_id', $task->id);
-                    @endphp
-                    <div style="padding:14px;background:var(--card-bg);border-radius:10px;border:1px solid var(--card-border);margin-bottom:12px;">
-                        <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
-                            <div>
-                                <div style="font-weight:700;">{{ $task->title }}</div>
-                                @if($task->description)
-                                    <p style="font-size:0.88rem;color:var(--muted-stone);margin-top:4px;">{{ $task->description }}</p>
-                                @endif
-                            </div>
-                            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:0.82rem;">
-                                <span style="padding:3px 10px;border-radius:999px;background:var(--bg-sand);border:1px solid var(--card-border);">
-                                    {{ $task->is_mandatory_stage_project ? 'مشروع/مهمة إلزامية' : 'مهمة مرحلة' }}
-                                </span>
-                                <span style="padding:3px 10px;border-radius:999px;background:var(--bg-sand);border:1px solid var(--card-border);">
-                                    المكافأة: {{ $task->base_points_reward }} نقطة
-                                </span>
-                                @if($task->deadline_at)
-                                    <span style="color:var(--muted-stone);">الموعد: {{ $task->deadline_at->format('Y-m-d') }}</span>
-                                @endif
-                            </div>
-                        </div>
-
-                        @if($latestSub)
-                            @php
-                                $needsRevision = $latestSub->status === 'changes_requested';
-                            @endphp
-                            <div style="padding:10px 12px;border-radius:8px;background:{{ $needsRevision ? 'rgba(211,84,0,0.14)' : 'var(--bg-sand)' }};border:1px solid {{ $needsRevision ? 'var(--accent-orange)' : 'var(--card-border)' }};margin-bottom:10px;font-size:0.85rem;">
-                                <div>
-                                    الحالة: <strong>{{ $submissionStatusLabels[$latestSub->status] ?? $latestSub->status }}</strong>
-                                    (الإصدار #{{ $latestSub->version_number }})
-                                </div>
-                                @if($latestSub->reviewer_feedback_text)
-                                    <div style="margin-top:4px;color:{{ $needsRevision ? 'var(--text-earth)' : 'var(--muted-stone)' }};">
-                                        <strong>{{ $needsRevision ? 'مطلوب تعديلات من المراجع:' : 'ملاحظات المراجع:' }}</strong>
-                                        {{ $latestSub->reviewer_feedback_text }}
-                                    </div>
-                                @endif
-                            </div>
-                        @endif
-
-                        @if($canSubmitWork && ! in_array($latestSub?->status, ['approved', 'approved_distinction'], true))
-                            <form method="POST" action="{{ route('student.tasks.submit', [$enrollment, $task]) }}" style="display:grid;gap:10px;">
-                                @csrf
-                                <div style="display:grid;grid-template-columns:2fr 1fr;gap:10px;">
-                                    <input type="url" name="github_repo_url" aria-label="رابط مستودع GitHub" placeholder="رابط مستودع GitHub (https://github.com/...)" required
-                                           value="{{ old('github_repo_url', $latestSub?->github_repo_url) }}"
-                                           style="padding:9px;border-radius:8px;border:1px solid var(--card-border);background:var(--bg-sand);color:var(--text-earth);">
-                                    <input type="text" name="commit_sha" aria-label="معرّف التعديل (اختياري)" placeholder="Commit SHA (اختياري)" maxlength="64"
-                                           value="{{ old('commit_sha', $latestSub?->commit_sha) }}"
-                                           style="padding:9px;border-radius:8px;border:1px solid var(--card-border);background:var(--bg-sand);color:var(--text-earth);">
-                                </div>
-                                <input type="text" name="explanation_text" aria-label="شرح الحل والتغييرات" placeholder="اشرح الحل والتغييرات التي نفذتها (5 أحرف على الأقل)..." required minlength="5" maxlength="2000"
-                                       value="{{ old('explanation_text', $latestSub?->explanation_text) }}"
-                                       style="padding:9px;border-radius:8px;border:1px solid var(--card-border);background:var(--bg-sand);color:var(--text-earth);">
-                                <div>
-                                    <button type="submit" class="btn-cta" style="border:none;cursor:pointer;padding:7px 16px;font-size:0.85rem;">
-                                        @if($latestSub?->status === 'changes_requested')
-                                            إعادة تسليم نسخة جديدة (الإصدار #{{ $latestSub->version_number + 1 }})
-                                        @elseif($latestSub)
-                                            تحديث تسليم الحل
-                                        @else
-                                            تسليم الحل
-                                        @endif
-                                    </button>
-                                </div>
-                            </form>
-                        @endif
-                    </div>
-                @empty
-                    <p style="font-size:0.9rem;color:var(--muted-stone);">لا توجد مهام مضافة لهذه المرحلة حتى الآن.</p>
-                @endforelse
-            </div>
+            <details class="student-progress"><summary>النقاط والالتزام</summary>
+                <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;">
+                    <span style="background:var(--bg-sand);padding:8px 14px;border-radius:10px;border:1px solid var(--card-border);">
+                        سلسلة الالتزام: <strong>{{ $enrollment->current_streak_days }} يوم</strong>
+                    </span>
+                    <span style="background:var(--bg-sand);padding:8px 14px;border-radius:10px;border:1px solid var(--card-border);">
+                        النقاط: <strong>{{ $enrollment->cached_total_points }}</strong>
+                    </span>
+                    <span style="background:var(--bg-sand);padding:8px 14px;border-radius:10px;border:1px solid var(--card-border);">
+                        الدروع المتبقية: <strong>{{ $enrollment->shields_remaining_in_stage }}</strong>
+                    </span>
+                </div>
+            </details>
 
             {{-- Quick Daily Log Form --}}
             @if($canSubmitWork)
@@ -313,7 +316,7 @@
                                     </div>
                                     <div style="color:var(--muted-stone);margin-top:2px;">{{ $log->accomplishment_summary }}</div>
                                     @if($log->has_blocker && $log->blocker_details)
-                                        <div style="color:#e67e22;margin-top:2px;">العائق: {{ $log->blocker_details }}</div>
+                                        <div style="color:var(--accent-orange);margin-top:2px;">العائق: {{ $log->blocker_details }}</div>
                                     @endif
                                 </div>
                                 @if($log->has_blocker)
@@ -326,7 +329,7 @@
                     </div>
                 </div>
             @endif
-        </div>
+        </article>
     @empty
         <div style="background:var(--card-bg);border:1px solid var(--card-border);border-radius:12px;padding:20px;color:var(--muted-stone);">
             لا توجد معسكرات نشطة حالياً. يمكنك استكشاف <a href="{{ route('public.home') }}#programs" style="color:var(--accent-orange);">البرامج المتاحة</a>.

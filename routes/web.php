@@ -17,6 +17,7 @@ use App\Http\Controllers\PublicSite\CertificateVerificationController;
 use App\Http\Controllers\PublicSite\HomeController;
 use App\Http\Controllers\PublicSite\ProgramRunController;
 use App\Http\Controllers\PublicSite\PublicInteractionController;
+use App\Http\Controllers\PublicSite\WorkshopArchiveController;
 use App\Http\Controllers\PublicSite\WorkshopAttendanceController;
 use App\Http\Controllers\Student\StudentAuthController;
 use App\Http\Controllers\Student\StudentPortalController;
@@ -66,6 +67,7 @@ Route::post('/reviews', [PublicInteractionController::class, 'submitReview'])
     ->middleware('throttle:10,1')
     ->name('public.reviews.store');
 
+Route::get('/workshops/archive', WorkshopArchiveController::class)->name('public.workshops.archive');
 Route::view('/about', 'public.about')->name('public.about');
 Route::view('/privacy', 'public.privacy')->name('public.privacy');
 Route::view('/volunteer', 'public.participate', ['support' => false])->name('public.volunteer');

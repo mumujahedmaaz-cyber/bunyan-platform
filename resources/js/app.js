@@ -1,5 +1,25 @@
 import { mountSchemaEditor } from './schema-editor';
 document.addEventListener('DOMContentLoaded', () => {
+    const themeButtons = [...document.querySelectorAll('[data-theme-toggle]')];
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    const isDark = () => document.documentElement.dataset.theme
+        ? document.documentElement.dataset.theme === 'dark'
+        : systemTheme.matches;
+    const updateThemeButtons = () => {
+        themeButtons.forEach(button => button.setAttribute('aria-pressed', String(isDark())));
+    };
+    themeButtons.forEach(button => {
+        button.hidden = false;
+        button.addEventListener('click', () => {
+            const theme = isDark() ? 'light' : 'dark';
+            document.documentElement.dataset.theme = theme;
+            try { localStorage.setItem('bunyan-theme', theme); } catch {}
+            updateThemeButtons();
+        });
+    });
+    updateThemeButtons();
+    systemTheme.addEventListener('change', updateThemeButtons);
+
     const menuTriggers = new Map();
     const setMenu = (id, open) => {
         const menu = document.getElementById(id);
@@ -86,7 +106,25 @@ document.addEventListener('DOMContentLoaded', () => {
         field.setAttribute('aria-describedby', [field.getAttribute('aria-describedby'),message.id].filter(Boolean).join(' '));
         firstInvalidField ||= field;
     });
-    firstInvalidField?.focus();
+    const errorSummary = document.querySelector('[data-error-summary]');
+    errorSummary?.querySelectorAll('[data-error-field]').forEach(item => {
+        const field = [...document.querySelectorAll('input,select,textarea')].find(input =>
+            input.name.replace(/\[([^\]]*)\]/g, '.$1').replace(/\.$/, '') === item.dataset.errorField
+            && input.type !== 'hidden');
+        if (!field) return;
+
+        if (!field.id) field.id = `error-target-${[...item.parentNode.children].indexOf(item)}`;
+        const link = document.createElement('a');
+        link.href = `#${field.id}`;
+        link.textContent = item.textContent;
+        link.addEventListener('click', () => {
+            const disclosure = field.closest('details');
+            if (disclosure) disclosure.open = true;
+            field.focus();
+        });
+        item.replaceChildren(link);
+    });
+    (errorSummary ?? firstInvalidField)?.focus();
     document.querySelectorAll('[data-schema-editor]').forEach(mountSchemaEditor);
     document.querySelectorAll('form').forEach(form => form.addEventListener('submit', event => {
         if (event.defaultPrevented) return;
@@ -105,69 +143,44 @@ document.addEventListener('DOMContentLoaded', () => {
             form.querySelectorAll('[data-original-label]').forEach(button => { button.innerHTML = button.dataset.originalLabel; delete button.dataset.originalLabel; });
         });
     });
-    const search = document.getElementById('program-search');
-    if (search) {
+    const catalogTools = document.querySelector('[data-catalog-tools]');
+    if (catalogTools) {
+        const search = document.getElementById('program-search');
         const type = document.getElementById('program-type');
         const availability = document.getElementById('program-availability');
-        const programsGrid = document.querySelector('#programs .programs-grid');
-        const catalogCount = document.getElementById('catalog-count');
-        const catalogEmpty = document.getElementById('catalog-empty');
-        const archiveSection = document.getElementById('archive');
-        const quickButtons = [...document.querySelectorAll('[data-quick-filter]')];
-        let quickFilter = 'all';
-
-        const syncQuickButtons = () => {
-            quickButtons.forEach(btn => {
-                btn.setAttribute('aria-pressed', String(btn.dataset.quickFilter === quickFilter));
-            });
-        };
+        const cards = [...document.querySelectorAll('#programs .program-card')];
+        const count = document.getElementById('catalog-count');
+        const empty = document.getElementById('catalog-empty');
 
         const filterCatalog = () => {
-            const isRecordedOnly = quickFilter === 'recorded';
-            if (programsGrid) programsGrid.hidden = isRecordedOnly;
-            if (catalogCount) catalogCount.hidden = isRecordedOnly;
-            if (archiveSection) archiveSection.hidden = quickFilter === 'bootcamp' || quickFilter === 'workshop';
-
-            if (isRecordedOnly) {
-                if (catalogEmpty) catalogEmpty.hidden = true;
-                return;
-            }
-
             const query = search.value.trim().toLocaleLowerCase('ar');
             let visible = 0;
-            document.querySelectorAll('.program-card').forEach(card => {
-                const matches = card.textContent.toLocaleLowerCase('ar').includes(query)
-                    && (type.value === 'all' || card.dataset.type === type.value)
-                    && (availability.value === 'all' || card.dataset.openRegistration === 'true');
-                card.hidden = !matches;
-                if (matches) visible++;
+            cards.forEach(card => {
+                const matchesProgram = card.textContent.toLocaleLowerCase('ar').includes(query)
+                    && (type.value === 'all' || card.dataset.type === type.value);
+                const runs = [...card.querySelectorAll('[data-registration]')];
+                runs.forEach(run => {
+                    run.hidden = availability.value !== 'all' && run.dataset.registration !== availability.value;
+                });
+                card.hidden = !matchesProgram || !runs.some(run => !run.hidden);
+                if (!card.hidden) visible++;
             });
-            if (catalogCount) catalogCount.textContent = `${visible} برامج مطابقة`;
-            if (catalogEmpty) catalogEmpty.hidden = visible !== 0;
+            count.textContent = `البرامج المطابقة: ${visible}`;
+            empty.hidden = visible !== 0 || !cards.length;
         };
 
-        quickButtons.forEach(btn => {
-            btn.addEventListener('click', () => {
-                quickFilter = btn.dataset.quickFilter || 'all';
-                if (quickFilter === 'bootcamp' || quickFilter === 'workshop' || quickFilter === 'all') {
-                    type.value = quickFilter;
-                }
-                syncQuickButtons();
-                filterCatalog();
-            });
-        });
-
+        if (cards.length) catalogTools.hidden = false;
         search.addEventListener('input', filterCatalog);
-        type.addEventListener('change', () => {
-            quickFilter = type.value;
-            syncQuickButtons();
-            filterCatalog();
-        });
+        type.addEventListener('change', filterCatalog);
         availability.addEventListener('change', filterCatalog);
         document.getElementById('catalog-reset').addEventListener('click', () => {
-            search.value = ''; type.value = 'all'; availability.value = 'all'; quickFilter = 'all';
-            syncQuickButtons(); filterCatalog(); search.focus();
+            search.value = '';
+            type.value = 'all';
+            availability.value = 'all';
+            filterCatalog();
+            search.focus();
         });
+        if (cards.length) filterCatalog();
     }
     document.querySelectorAll('.table-responsive').forEach((container, index) => {
         container.tabIndex = 0;

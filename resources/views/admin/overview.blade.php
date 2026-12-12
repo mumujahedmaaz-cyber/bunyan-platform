@@ -3,9 +3,37 @@
 @section('title', 'النظرة العامة والمؤشرات — لوحة تحكم بنيان')
 @section('header_title', 'النظرة العامة ومؤشرات الأثر')
 
-@section('page_description', 'راقب سلامة الأتمتة أولًا، ثم راجع المؤشرات المنشورة للمجتمع وحدّثها عند الحاجة.')
+@section('page_description', 'تابع الطلبات والتسليمات والعوائق التي تحتاج إجراءً.')
 
 @section('content')
+<section class="card operations-queue" aria-labelledby="operations-queue-title">
+    <h2 id="operations-queue-title">مهام تحتاج إجراءً</h2>
+    <ul>
+        @forelse($workRuns as $run)
+            <li>
+                <strong>{{ $run->cohort_title }}</strong>
+                <div class="home-actions">
+                    @can('screen-applications')
+                        @if($applications->has($run->id))
+                            <a class="text-link" href="{{ route('admin.runs.applications.index', [$run, 'status' => 'under_review']) }}">طلبات للفرز ({{ $applications[$run->id] }})</a>
+                        @endif
+                    @endcan
+                    @can('view-bootcamp')
+                        @if($run->program_type === 'bootcamp' && $submissions->has($run->id))
+                            <a class="text-link" href="{{ route('admin.bootcamp.workspace', $run) }}#submissions">تسليمات للمراجعة ({{ $submissions[$run->id] }})</a>
+                        @endif
+                        @if($run->program_type === 'bootcamp' && $blockers->has($run->id))
+                            <a class="text-link" href="{{ route('admin.bootcamp.workspace', $run) }}#blockers">عوائق للمتابعة ({{ $blockers[$run->id] }})</a>
+                        @endif
+                    @endcan
+                </div>
+            </li>
+        @empty
+            <li>لا توجد طلبات أو تسليمات أو عوائق بانتظار إجراء.</li>
+        @endforelse
+    </ul>
+</section>
+
 <!-- Outbox & System Health Summary -->
 <div class="operations-metrics" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1.25rem; margin-bottom: 2rem;">
     <div class="card" style="margin-bottom: 0; border-right: 4px solid var(--sand);">

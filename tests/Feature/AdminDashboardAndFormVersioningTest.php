@@ -126,7 +126,7 @@ class AdminDashboardAndFormVersioningTest extends TestCase
         // 1. Visit login page
         $this->get('/admin/login')
             ->assertOk()
-            ->assertSee('بوابة دخول المشرفين');
+            ->assertSee('دخول الإدارة');
 
         // 2. Successful login
         $loginResponse = $this->post('/admin/login', [

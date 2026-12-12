@@ -270,7 +270,7 @@
     </div>
 
     <!-- Open Daily Blockers -->
-    <div class="card">
+    <div id="blockers" class="card">
         <h3 style="font-size: 1.1rem; color: var(--text-earth-dark); margin-bottom: 1rem; display: flex; align-items: center; justify-content: space-between;">
             <span><x-icon name="alert" /> العوائق اليومية المفتوحة ({{ $openBlockers->total() }})</span>
         </h3>
